@@ -1,0 +1,29 @@
+# Local data: downloaded datasets, caches, databases, logs, MLflow store
+data/
+*.log
+*.db
+
+# Secrets and local config
+.env
+.env.*
+!.env.example
+
+# Trained weights and per-image predictions stay private (NIH data terms; HAI-DEF derivative terms).
+# Recreate with `make tb-train` / `make eval`; production copies live in MLflow and the private GCS bucket.
+training/tb/artifacts/*.joblib
+training/tb/artifacts/*predictions*.csv
+training/tb/artifacts/split.json
+training/eval/test_predictions.csv
+*.gguf
+*.pt
+*.safetensors
+
+# Build output and environments
+web/node_modules/
+web/.next/
+web/next-env.d.ts
+**/.venv/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/
+.DS_Store

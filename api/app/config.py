@@ -1,0 +1,65 @@
+"""Runtime settings. Everything comes from the environment (or radai/.env); nothing secret is in code."""
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+RADAI_ROOT = Path(__file__).resolve().parents[2]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=(RADAI_ROOT / ".env",), extra="ignore")
+
+    # Storage
+    database_url: str = "postgresql+psycopg://radai:radai@127.0.0.1:5432/radai"
+    orthanc_url: str = "http://127.0.0.1:8042"
+    orthanc_public_url: str = "http://127.0.0.1:3000/orthanc"  # browser path to Orthanc (via the web proxy)
+    orthanc_auth: str = ""  # "google": private Cloud Run service, send an ID token
+    orthanc_user: str = "radai"
+    orthanc_password: str = "radai"
+    webhook_token: str = "change-me"  # shared secret Orthanc's Lua hook sends with new-study events
+
+    # Which engines run. Comma separated: xrv,raddino,medsiglip,tb,medgemma,gemini
+    radai_models: str = "xrv,raddino,medsiglip,tb,medgemma,gemini"
+    device: str = ""  # cuda | mps | cpu; auto when empty
+
+    # MedGemma 2 behind any OpenAI-compatible server (llama.cpp locally, vLLM on a GPU)
+    medgemma_url: str = "http://127.0.0.1:8095/v1"
+    medgemma_model: str = "medgemma-2-e4b"
+    medgemma_api_key: str = ""
+    medgemma_timeout_s: float = 240
+    medgemma_auth: str = ""  # "google": private Cloud Run service, send an ID token
+
+    # Gemini: API key locally, or Vertex AI (service account) on Google Cloud
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
+    google_genai_use_vertexai: bool = False
+    google_cloud_project: str = ""
+    google_cloud_location: str = "us-central1"
+
+    # Model ids
+    xrv_weights: str = "densenet121-res224-all"
+    medsiglip_id: str = "google/medsiglip-448"
+    raddino_id: str = "microsoft/rad-dino"
+    tb_model_path: Path = RADAI_ROOT / "training" / "tb" / "artifacts" / "tb_head.joblib"
+
+    # CarePlix Engine. clinical: only models that pass licence + performance gates drive triage and reports.
+    # research (sandbox default): best available model is used, and anything not gate-passing is labelled.
+    engine_mode: str = "research"
+
+    # Behaviour
+    auto_analyze: bool = True  # analyze studies that arrive in Orthanc from a modality/PACS
+    write_back_to_pacs: bool = True  # store the AI heatmap as a Secondary Capture series in the study
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    max_upload_mb: int = 50
+
+    @property
+    def enabled(self) -> set[str]:
+        return {m.strip() for m in self.radai_models.split(",") if m.strip()}
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

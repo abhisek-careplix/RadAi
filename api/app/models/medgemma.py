@@ -1,0 +1,87 @@
+"""MedGemma 2 drafts the radiology report from VERIFIED findings only.
+
+The CarePlix engine decides what is verified (gate-passing models, quality check, TB decision, evidence
+location). MedGemma turns that into readable report language and a plain-language summary; it is told not
+to add diagnoses, and the engine's post-check flags any statement the verified list does not support.
+
+Served by any OpenAI-compatible endpoint: llama.cpp (GGUF) on a Mac, vLLM (bf16) on a Cloud Run GPU.
+"""
+from __future__ import annotations
+
+import json
+import re
+
+import httpx
+from PIL import Image
+
+from ..config import get_settings
+from ..imaging import data_uri
+
+PROMPT = """You are drafting a chest radiograph report for a radiologist to review and sign.
+
+Write the report ONLY from the verified findings below. You may describe the image in neutral terms
+(projection, quality) but you must not add any abnormality, diagnosis, or recommendation that is not in the
+verified list. If the TB decision is "indeterminate", say the screening result is indeterminate and needs
+radiologist review. If it is "positive", say radiographic features that can be seen in pulmonary
+tuberculosis were flagged and that microbiological confirmation is required; never state that the patient
+has TB. If it is "negative", say no radiographic features of TB were flagged by the screening model.
+
+Verified findings (from CarePlix's validated pipeline):
+{verified}
+
+Return JSON with:
+- "findings": 2-5 short sentences for the FINDINGS section
+- "impression": 1-3 short numbered points
+- "patient_summary": 2-3 plain-language sentences for the patient, no jargon, no diagnosis
+"""
+
+SCHEMA = {
+    "type": "object",
+    "properties": {"findings": {"type": "string"}, "impression": {"type": "string"},
+                   "patient_summary": {"type": "string"}},
+    "required": ["findings", "impression", "patient_summary"],
+}
+
+
+def _headers() -> dict:
+    s = get_settings()
+    if s.medgemma_auth == "google":  # private Cloud Run vLLM service
+        from ..gcp import audience, id_token
+
+        return {"Authorization": f"Bearer {id_token(audience(s.medgemma_url))}"}
+    return {"Authorization": f"Bearer {s.medgemma_api_key}"} if s.medgemma_api_key else {}
+
+
+def health() -> dict:
+    s = get_settings()
+    r = httpx.get(s.medgemma_url.rstrip("/") + "/models", timeout=5, headers=_headers())
+    r.raise_for_status()
+    served = [m.get("id") for m in r.json().get("data", [])]
+    if s.medgemma_model not in served:
+        raise RuntimeError(f"endpoint serves {served}, expected {s.medgemma_model}")
+    return {"models": served}
+
+
+def draft_from_verified(im: Image.Image, verified: dict) -> dict:
+    s = get_settings()
+    body = {
+        "model": s.medgemma_model,
+        "messages": [{"role": "user", "content": [
+            {"type": "image_url", "image_url": {"url": data_uri(im, 896, "JPEG")}},
+            {"type": "text", "text": PROMPT.format(verified=json.dumps(verified, indent=1))},
+        ]}],
+        "temperature": 0.1,
+        "max_tokens": 700,
+        # Thinking mode was ~4x slower with no gain in our checks; llama.cpp and vLLM both honour this.
+        "chat_template_kwargs": {"enable_thinking": False},
+        "response_format": {"type": "json_schema", "json_schema": {"name": "report", "schema": SCHEMA}},
+    }
+    r = httpx.post(s.medgemma_url.rstrip("/") + "/chat/completions", json=body, headers=_headers(),
+                   timeout=s.medgemma_timeout_s)
+    r.raise_for_status()
+    j = r.json()
+    text = j["choices"][0]["message"].get("content") or ""
+    m = re.search(r"\{.*\}", text, re.S)
+    out = json.loads(m.group(0) if m else text)
+    return {"findings": str(out["findings"])[:4000], "impression": str(out["impression"])[:2000],
+            "patient_summary": str(out["patient_summary"])[:1500], "model": j.get("model", s.medgemma_model)}

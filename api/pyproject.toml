@@ -1,0 +1,55 @@
+[project]
+name = "radai-api"
+version = "0.2.0"
+description = "CarePlix RadAI: chest X-ray research inference API (FastAPI)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "python-multipart>=0.0.12",
+  "pydantic-settings>=2.4",
+  "httpx>=0.27",
+  "Pillow>=10.4",
+  "numpy>=1.26",
+  "pydicom>=3.0",
+  "highdicom>=0.23",
+  "sqlalchemy>=2.0",
+  "psycopg[binary]>=3.2",
+  "google-genai>=1.0",
+]
+
+[project.optional-dependencies]
+models = [
+  "torch>=2.5",
+  "torchvision>=0.20",
+  "torchxrayvision>=1.3",
+  "transformers>=5.0",
+  "accelerate>=1.0",
+  "safetensors",
+  "huggingface-hub>=0.30",
+  "sentencepiece",
+  "protobuf",
+  "scikit-learn>=1.5",
+  "scikit-image>=0.24",
+  "matplotlib>=3.9",
+  "joblib>=1.4",
+  "pyyaml>=6",
+]
+
+training = [
+  "mlflow-skinny>=2.17",
+  "alembic>=1.13",
+  "skops>=0.10",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 110
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

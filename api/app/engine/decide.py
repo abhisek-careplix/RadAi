@@ -1,0 +1,129 @@
+"""CarePlix decision layer: turns model outputs into a triage decision a clinician can trust.
+
+Principles (safety-first, asymmetric):
+- Image quality first: a non-chest or non-diagnostic image is never auto-triaged.
+- Uncertainty: scores within the task's band around the threshold are "indeterminate" -> human review.
+- Disagreement can only ESCALATE priority, never downgrade it.
+- Only gate-passing (or, in research mode, clearly labelled primary) outputs become "verified findings".
+- Anything a model says that isn't backed by a verified finding is flagged as unsupported.
+"""
+from __future__ import annotations
+
+import re
+
+SECOND_OPINION_ESCALATE = 0.60  # independent reader TB likelihood that escalates a negative/indeterminate call
+
+
+def tb_decision(tb: dict | None, band: float) -> dict:
+    if not tb:
+        return {"call": "unavailable", "reason": "No TB model ran"}
+    s, t = tb["score"], tb["threshold"]
+    if abs(s - t) < band:
+        call = "indeterminate"
+    else:
+        call = "positive" if s >= t else "negative"
+    return {"call": call, "score": s, "threshold": t, "band": band, "operating_point": tb["operating_point"],
+            "margin": round(s - t, 4)}
+
+
+def quality_gate(read: dict | None) -> dict:
+    if not read:
+        return {"status": "unchecked", "reason": "No quality reader available; radiologist must confirm view"}
+    if not read.get("is_chest_xray"):
+        return {"status": "reject", "reason": "Not a chest radiograph", **_q(read)}
+    if read.get("image_quality") == "non-diagnostic":
+        return {"status": "reject", "reason": read.get("quality_notes") or "Non-diagnostic image", **_q(read)}
+    if read.get("projection") == "lateral":
+        return {"status": "reject", "reason": "Lateral view: TB model validated on frontal views only", **_q(read)}
+    return {"status": "limited" if read.get("image_quality") == "limited" else "ok",
+            "reason": read.get("quality_notes", ""), **_q(read)}
+
+
+def _q(read: dict) -> dict:
+    return {"projection": read.get("projection"), "image_quality": read.get("image_quality")}
+
+
+def disagreements(tb: dict, second: dict | None, shadow_tb: list[dict]) -> list[dict]:
+    out = []
+    if second and tb.get("call") in ("negative", "indeterminate", "positive"):
+        lk = second["tb_likelihood"] / 100
+        if tb["call"] != "positive" and lk >= SECOND_OPINION_ESCALATE:
+            out.append({"source": "independent reader", "escalates": True,
+                        "detail": f"Independent reader TB likelihood {second['tb_likelihood']}/100 vs TB model {tb['call']}"})
+        elif tb["call"] == "positive" and lk < 0.2:
+            out.append({"source": "independent reader", "escalates": False,
+                        "detail": f"Independent reader sees low TB likelihood ({second['tb_likelihood']}/100); "
+                                  "positive call kept (disagreement never downgrades)"})
+    for sh in shadow_tb:
+        if sh["flag"] != (tb.get("call") == "positive") and tb.get("call") != "indeterminate":
+            out.append({"source": f"shadow {sh['model']}", "escalates": False,
+                        "detail": f"{sh['name']} says {'positive' if sh['flag'] else 'negative'} "
+                                  f"({sh['score']:.2f} vs {sh['threshold']:.2f}); not validated, logged only"})
+    return out
+
+
+def triage(quality: dict, tb: dict, disagree: list[dict], primary_validated: bool) -> dict:
+    if quality["status"] == "reject":
+        return {"priority": "check image", "reasons": [quality["reason"]]}
+    reasons = []
+    if tb["call"] == "unavailable":
+        return {"priority": "manual read", "reasons": ["No validated TB model available for this study"]}
+    if tb["call"] == "positive":
+        reasons.append(f"TB model above threshold ({tb['score']:.2f} ≥ {tb['threshold']:.2f})")
+    if tb["call"] == "indeterminate":
+        reasons.append(f"TB model indeterminate ({tb['score']:.2f}, threshold {tb['threshold']:.2f} ± {tb['band']})")
+    reasons += [d["detail"] for d in disagree if d["escalates"]]
+    if quality["status"] == "limited":
+        reasons.append(f"Limited image quality: {quality['reason']}")
+    if not primary_validated:
+        reasons.append("Research mode: TB model has not passed all CarePlix gates")
+    urgent = tb["call"] in ("positive", "indeterminate") or any(d["escalates"] for d in disagree)
+    return {"priority": "review first" if urgent else "routine", "reasons": reasons}
+
+
+# ---- unsupported-statement check on the drafted report ----
+
+CONCEPTS = {
+    "tuberculosis": r"tubercul|\bTB\b|cavit|miliary|granulom",
+    "effusion": r"effusion|blunt(ed|ing) of the (costophrenic|cp)",
+    "pneumothorax": r"pneumothora",
+    "consolidation": r"consolidat|air[- ]space (disease|opacit)",
+    "pneumonia": r"pneumonia|infect",
+    "nodule_mass": r"nodul|\bmass\b|neoplas|malignan|cancer|tumou?r",
+    "cardiomegaly": r"cardiomegal|enlarged (heart|cardiac)",
+    "edema": r"o?edema|congesti|heart failure",
+    "fibrosis": r"fibros|fibrotic|scarring",
+    "atelectasis": r"atelecta|collapse",
+    "fracture": r"fractur",
+    "lymphadenopathy": r"lymphadenopath|hilar enlarg",
+    "opacity": r"opacit|infiltrat",
+}
+NEGATION = re.compile(r"\b(no|not|without|negative for|absence of|free of|rule out|ruled out|cannot|unable)\b", re.I)
+
+
+NORMAL_CLAIM = re.compile(
+    r"lungs? (are|is|appear|appears) (clear|normal|unremarkable)|clear lungs|normal (chest|study|radiograph|x-?ray)"
+    r"|no (significant|acute|focal|abnormal)( \w+)? (findings?|abnormalit\w*|opacit\w*)"
+    r"|unremarkable (chest|study|radiograph|lungs?)|within normal limits", re.I)
+
+
+def unsupported_statements(text: str, verified_concepts: set[str]) -> list[dict]:
+    """Sentences the verified findings do not support:
+    - asserting a finding the engine did not verify (negated mentions are allowed), or
+    - claiming the lungs/study are normal when a TB finding WAS verified (a contradiction)."""
+    flags = []
+    tb_verified = "tuberculosis" in verified_concepts
+    for sent in re.split(r"(?<=[.!?])\s+|\n+", text):
+        s = sent.strip()
+        if not s:
+            continue
+        if tb_verified and NORMAL_CLAIM.search(s):
+            flags.append({"sentence": s[:240], "concept": "contradicts verified TB finding"})
+            continue
+        if NEGATION.search(s):
+            continue
+        for concept, pat in CONCEPTS.items():
+            if re.search(pat, s, re.I) and concept not in verified_concepts:
+                flags.append({"sentence": s[:240], "concept": concept})
+                break
+    return flags

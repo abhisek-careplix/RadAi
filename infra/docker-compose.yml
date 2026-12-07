@@ -1,0 +1,55 @@
+# Local PACS + database for CarePlix RadAI.
+#   Orthanc  : PACS (DICOM C-STORE on 4242, REST + DICOMweb on 8042), PostgreSQL index
+#   OHIF     : diagnostic viewer, served by Orthanc's OHIF plugin at http://localhost:8042/ohif/
+#   Postgres : RadAI tables (db "radai") and Orthanc's index (db "orthanc")
+# The API, web app and MedGemma server run natively on the host to use the Mac GPU.
+name: radai
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: radai
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-radai}
+      POSTGRES_DB: radai
+    ports: ["127.0.0.1:5432:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U radai"]
+      interval: 3s
+      retries: 20
+
+  orthanc:
+    image: orthancteam/orthanc:latest
+    depends_on:
+      postgres: {condition: service_healthy}
+    ports:
+      - "127.0.0.1:8042:8042"
+      - "127.0.0.1:4242:4242"
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment:
+      ORTHANC__NAME: CAREPLIX-RADAI
+      ORTHANC__DICOM_AET: RADAI
+      ORTHANC__AUTHENTICATION_ENABLED: "true"
+      ORTHANC__REGISTERED_USERS: '{"${ORTHANC_USER:-radai}": "${ORTHANC_PASSWORD:-radai}"}'
+      ORTHANC__STABLE_AGE: "5"
+      ORTHANC__DICOM_ALWAYS_ALLOW_STORE: "true"
+      DICOM_WEB_PLUGIN_ENABLED: "true"
+      OHIF_PLUGIN_ENABLED: "true"
+      ORTHANC__OHIF__DATA_SOURCE: "dicom-web"
+      POSTGRESQL_PLUGIN_ENABLED: "true"
+      ORTHANC__POSTGRESQL__HOST: postgres
+      ORTHANC__POSTGRESQL__DATABASE: orthanc
+      ORTHANC__POSTGRESQL__USERNAME: radai
+      ORTHANC__POSTGRESQL__PASSWORD: ${POSTGRES_PASSWORD:-radai}
+      ORTHANC__LUA_SCRIPTS: '["/scripts/radai.lua"]'
+      RADAI_WEBHOOK_URL: ${RADAI_WEBHOOK_URL:-http://host.docker.internal:8000/api/orthanc/stable-study}
+      RADAI_WEBHOOK_TOKEN: ${WEBHOOK_TOKEN:-change-me}
+    volumes:
+      - orthanc-storage:/var/lib/orthanc/db
+      - ./orthanc/radai.lua:/scripts/radai.lua:ro
+
+volumes:
+  pgdata:
+  orthanc-storage:

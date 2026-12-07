@@ -1,0 +1,9 @@
+# Never upload local data (images, caches) or local environments to Cloud Build.
+data/
+.env
+.env.*
+**/.venv/
+**/node_modules/
+**/.next/
+**/__pycache__/
+*.gguf

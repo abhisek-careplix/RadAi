@@ -1,0 +1,237 @@
+# CarePlix Engine model registry: the single source of truth for which model may do which task.
+#
+# A model is used for a task in CLINICAL mode only if it passes BOTH gates:
+#   licence gate     - its weights, every backbone it depends on, and its training data are verified for
+#                      commercial use (licence.commercial == allowed AND licence.verified == true)
+#   performance gate - its held-out AND external-site metrics (training/eval/accuracy.json) meet the task's
+#                      thresholds below
+# Everything else runs in SHADOW: executed and logged for evaluation, never used for triage or reports.
+# In RESEARCH mode (sandbox), shadow outputs are shown, clearly labelled as unvalidated.
+#
+# Licence entries are filled from primary sources (model cards / LICENSE files) and reviewed by a human;
+# `verified: true` means someone at CarePlix checked the source and recorded who/when.
+
+engine:
+  version: "0.3.0"
+
+tasks:
+  quality:
+    description: Is this a chest radiograph, which projection, is it diagnostic?
+    gate: {kind: manual_review}  # no labelled quality set yet; outputs shown as advisory only
+  tb_screen:
+    description: Flag radiographs with features of pulmonary TB for confirmatory testing (triage)
+    operating_point: high_sensitivity  # declared 2026-12-07, before MedSigLIP results (see accuracy report)
+    indeterminate_band: 0.08            # |score - threshold| < band -> "indeterminate", always human review
+    gate:
+      kind: metrics
+      basis: WHO TPP for a TB triage test (minimal) + external-site check
+      min:
+        test_auc: 0.90
+        test_sensitivity: 0.90
+        test_specificity: 0.70
+        external_auc: 0.85
+        external_sensitivity: 0.90
+        external_specificity: 0.60
+  findings:
+    description: Other thoracic findings (effusion, pneumothorax, consolidation, cardiomegaly, nodules)
+    gate: {kind: metrics, min: {test_auc: 0.85}}  # no CarePlix multi-finding test set yet -> all shadow
+  localize:
+    description: Where on the image the TB model's evidence is
+    gate: {kind: manual_review}
+  report:
+    description: Draft the radiology report from VERIFIED findings only
+    gate: {kind: manual_review}
+  second_opinion:
+    description: Independent read used only to escalate (never to downgrade) priority
+    gate: {kind: manual_review}
+
+models:
+  medsiglip:
+    name: MedSigLIP 448
+    tier: core
+    checkpoint: google/medsiglip-448
+    tasks: [findings]
+    licence:
+      weights: Health AI Developer Foundations terms of use
+      url: https://developers.google.com/health-ai-developer-foundations/terms
+      commercial: allowed_with_conditions
+      conditions: [clinician in the loop (Prohibited Use Policy bars automated healthcare decisions),
+                   use must not make Google a medical-device manufacturer (§3.2),
+                   restrictions flow down to distributed derivatives (§3.1), Google may restrict or terminate (§4.6)]
+      checked: 2026-12-08 primary sources (model card, HAI-DEF terms, FAQ); awaiting CarePlix legal sign-off
+      verified: false
+
+  medgemma-2-26b:
+    name: MedGemma 2 26B-A4B
+    tier: core
+    checkpoint: google/medgemma-2-26B-A4B-it
+    tasks: [report, second_opinion]
+    where: cloud
+    licence:
+      weights: Health AI Developer Foundations terms of use
+      url: https://developers.google.com/health-ai-developer-foundations/terms
+      commercial: allowed_with_conditions
+      conditions: [clinician in the loop (Prohibited Use Policy bars automated healthcare decisions),
+                   use must not make Google a medical-device manufacturer (§3.2),
+                   restrictions flow down to distributed derivatives (§3.1), Google may restrict or terminate (§4.6)]
+      checked: 2026-12-08 primary sources (model card, HAI-DEF terms, FAQ); awaiting CarePlix legal sign-off
+      verified: false
+
+  medgemma-2-e4b:
+    name: MedGemma 2 E4B (offline)
+    tier: core
+    checkpoint: google/medgemma-2-E4B-it
+    tasks: [report, second_opinion]
+    where: local
+    licence:
+      weights: Health AI Developer Foundations terms of use
+      url: https://developers.google.com/health-ai-developer-foundations/terms
+      commercial: allowed_with_conditions
+      conditions: [clinician in the loop (Prohibited Use Policy bars automated healthcare decisions),
+                   use must not make Google a medical-device manufacturer (§3.2),
+                   restrictions flow down to distributed derivatives (§3.1), Google may restrict or terminate (§4.6)]
+      checked: 2026-12-08 primary sources (model card, HAI-DEF terms, FAQ); awaiting CarePlix legal sign-off
+      verified: false
+
+  gemini:
+    name: Gemini (Vertex AI)
+    tier: core
+    checkpoint: gemini-2.5-flash
+    tasks: [quality, second_opinion]
+    licence:
+      weights: Google Cloud service terms (hosted API, no weights)
+      url: https://cloud.google.com/terms/service-terms
+      commercial: allowed
+      verified: false
+
+  tb-head-medsiglip:
+    name: CarePlix TB head (MedSigLIP probe)
+    tier: core
+    tasks: [tb_screen, localize]
+    artifact: training/tb/artifacts/tb_head_medsiglip.joblib
+    eval_key: tb_head_medsiglip
+    depends_on: [medsiglip]
+    training_data: [nih-shenzhen-montgomery]
+    licence:
+      weights: CarePlix proprietary
+      commercial: allowed
+      verified: true
+
+  tb-head-raddino:
+    name: CarePlix TB head (RAD-DINO probe)
+    tier: candidate
+    tasks: [tb_screen]
+    artifact: training/tb/artifacts/tb_head_raddino.joblib
+    eval_key: tb_head_raddino
+    depends_on: [rad-dino]
+    training_data: [nih-shenzhen-montgomery]
+    licence:
+      weights: CarePlix proprietary
+      commercial: allowed
+      verified: true
+
+  tb-head-xrv:
+    name: CarePlix TB head (TorchXRayVision probe)
+    tier: candidate
+    tasks: [tb_screen]
+    artifact: training/tb/artifacts/tb_head_xrv.joblib
+    eval_key: tb_head_xrv
+    depends_on: [torchxrayvision]
+    training_data: [nih-shenzhen-montgomery]
+    licence:
+      weights: CarePlix proprietary
+      commercial: allowed
+      verified: true
+
+  rad-dino:
+    name: RAD-DINO
+    tier: candidate
+    checkpoint: microsoft/rad-dino
+    tasks: []
+    licence:
+      weights: MIT (LICENSE file) but model card says "research purposes only"
+      url: https://huggingface.co/microsoft/rad-dino
+      commercial: conflicting
+      training_data_risk: MIMIC-CXR (research-only), CheXpert (non-commercial), PadChest (no patient-care use)
+      checked: 2026-12-08 primary sources
+      verified: false
+
+  torchxrayvision:
+    name: TorchXRayVision densenet121-res224-all
+    tier: candidate
+    checkpoint: densenet121-res224-all
+    tasks: [findings, localize]
+    eval_key: xrv_abnormal
+    licence:
+      weights: unverified (repo code is Apache-2.0; no licence stated for release weight files)
+      url: https://github.com/mlmed/torchxrayvision
+      commercial: unclear
+      training_data_risk: CheXpert (non-commercial), MIMIC-CXR (research-only), PadChest (no patient-care use)
+      checked: 2026-12-08 primary sources
+      verified: false
+
+  medgemma-1.5:
+    name: MedGemma 1.5 4B
+    tier: candidate
+    checkpoint: google/medgemma-1.5-4b-it
+    tasks: [second_opinion]
+    licence:
+      weights: Health AI Developer Foundations terms of use
+      url: https://developers.google.com/health-ai-developer-foundations/terms
+      commercial: allowed_with_conditions
+      conditions: [clinician in the loop (Prohibited Use Policy bars automated healthcare decisions),
+                   use must not make Google a medical-device manufacturer (§3.2),
+                   restrictions flow down to distributed derivatives (§3.1), Google may restrict or terminate (§4.6)]
+      checked: 2026-12-08 primary sources (model card, HAI-DEF terms, FAQ); awaiting CarePlix legal sign-off
+      verified: false
+
+  # Listed for evaluation; not integrated until checkpoint access, licence and performance are confirmed.
+  tb-net:
+    name: TB-Net (darwinai/TuberculosisNet)
+    tier: candidate
+    tasks: [tb_screen]
+    integrated: false
+    blocked: official weights link returns 404; LICENSE.md says AGPL-3.0 but contains GPL-3.0 text
+    licence: {weights: AGPL/GPL (inconsistent), commercial: copyleft_unclear, checked: 2026-12-08, verified: false,
+              url: https://github.com/darwinai/TuberculosisNet}
+  x-raydar:
+    name: X-Raydar (37 findings)
+    tier: benchmark
+    tasks: [findings]
+    integrated: false
+    licence: {weights: University of Warwick X-Raydar licence, commercial: prohibited, checked: 2026-12-08,
+              verified: false, url: https://huggingface.co/dnamodel/xraydar-cv,
+              note: "commercial licence available via Warwick Ventures"}
+  ark-plus:
+    name: Ark+ (JLiang lab, ASU)
+    tier: benchmark
+    tasks: [findings, tb_screen]
+    integrated: false
+    licence: {weights: ASU GitHub Project License (non-commercial research), commercial: prohibited,
+              checked: 2026-12-08, verified: false, url: https://github.com/jlianglab/Ark}
+  medrax:
+    name: MedRAX agent framework
+    tier: reference
+    tasks: []
+    integrated: false
+    licence: {code: Apache-2.0, commercial: allowed_code_only, checked: 2026-12-08, verified: false,
+              url: https://github.com/bowang-lab/MedRAX,
+              note: "bundled tools (MAIRA-2, CheXagent, LLaVA-Med, RoentGen) are non-commercial; borrow the architecture, not the tool stack"}
+
+datasets:
+  nih-shenzhen-montgomery:
+    name: NIH/NLM Shenzhen + Montgomery TB CXR sets
+    url: https://data.lhncbc.nlm.nih.gov/public/Tuberculosis-Chest-X-ray-Datasets/index.html
+    commercial: unclear
+    note: no licence; ReadMe asks not to share outside your research group or organisation; cite Jaeger et al. and
+          Candemir et al., IEEE TMI 2014. Fine for internal evaluation; not a basis for a commercial model.
+    checked: 2026-12-08
+    verified: false
+  mendeley-pakistan-tb:
+    name: Dataset of Tuberculosis Chest X-rays Images (Pakistan), Mendeley Data v3
+    url: https://data.mendeley.com/datasets/8j2g3csprk/3
+    commercial: allowed
+    licence: CC BY 4.0 (attribution required)
+    note: 2,494 TB + 514 normal, single hospital; consent/provenance statement not yet reviewed
+    checked: 2026-12-08
+    verified: false
