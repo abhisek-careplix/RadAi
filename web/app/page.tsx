@@ -49,7 +49,7 @@ export default function Worklist() {
           <p className="text-sm font-semibold text-accent">Chest X-ray triage</p>
           <h1 className="mt-1 text-[40px] font-semibold leading-tight tracking-[-0.03em]">Worklist</h1>
           <p className="mt-1 text-[17px] text-ink-2">
-            Every study is read by six AI engines and sorted so the likely abnormal ones are seen first.
+            AI suggests which studies to read first. A clinician reads every study and makes every decision.
           </p>
         </div>
         <button className="btn btn-primary" onClick={() => input.current?.click()} disabled={busy}>
@@ -115,7 +115,7 @@ export default function Worklist() {
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs text-ink-3">
-                <th className="px-5 py-2.5 font-medium">Priority</th>
+                <th className="px-5 py-2.5 font-medium">Suggested priority</th>
                 <th className="px-3 py-2.5 font-medium">Study</th>
                 <th className="px-3 py-2.5 font-medium">TB head</th>
                 <th className="hidden px-3 py-2.5 font-medium md:table-cell">Why</th>

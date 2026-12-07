@@ -18,7 +18,6 @@ import yaml
 from ..config import RADAI_ROOT, get_settings
 
 REGISTRY = RADAI_ROOT / "registry" / "models.yaml"
-ACCURACY = RADAI_ROOT / "training" / "eval" / "accuracy.json"
 
 
 @dataclass
@@ -49,13 +48,19 @@ class Assignment:
 def _load() -> tuple[dict, dict, str]:
     raw = REGISTRY.read_bytes()
     reg = yaml.safe_load(raw)
-    acc = json.loads(ACCURACY.read_text()) if ACCURACY.exists() else {"engines": {}}
-    digest = hashlib.sha256(raw + (ACCURACY.read_bytes() if ACCURACY.exists() else b"")).hexdigest()[:16]
+    acc_p = get_settings().accuracy_path
+    acc_raw = acc_p.read_bytes() if acc_p.exists() else b""
+    acc = json.loads(acc_raw) if acc_raw else {"engines": {}}
+    digest = hashlib.sha256(raw + acc_raw).hexdigest()[:16]
     return reg, acc, digest
 
 
 def reload() -> None:
+    """Re-read the registry and accuracy report (and trained heads) after a training run updates them."""
     _load.cache_clear()
+    from ..models import tb
+
+    tb.artifact.cache_clear()
 
 
 def registry() -> dict:
@@ -150,12 +155,13 @@ def assignments(task: str) -> list[Assignment]:
 
 
 def route(task: str, available: set[str]) -> tuple[Assignment | None, list[Assignment]]:
-    """(primary, shadows). Clinical mode: primary must be production. Research mode: best available model,
-    preferring production, then core tier, then the best measured AUC."""
+    """(primary, shadows). Clinical mode: primary must pass both gates. Research mode (non-commercial testing):
+    the best MEASURED model - both gates first, then the performance gate alone, then the best external-site
+    and held-out AUC. An unmeasured model never outranks a measured one, whatever its tier."""
     mode = get_settings().engine_mode
     cands = [a for a in assignments(task) if a.model in available]
-    rank = lambda a: (a.status == "production", a.tier == "core",  # noqa: E731
-                      a.metrics.get("external_auc", 0), a.metrics.get("test_auc", 0))
+    rank = lambda a: (a.status == "production", a.performance.passed,  # noqa: E731
+                      a.metrics.get("external_auc", 0), a.metrics.get("test_auc", 0), a.tier == "core")
     cands.sort(key=rank, reverse=True)
     if not cands:
         return None, []
@@ -180,4 +186,4 @@ def snapshot() -> dict:
 
 def artifact_path(model_id: str) -> Path | None:
     a = registry()["models"][model_id].get("artifact")
-    return RADAI_ROOT / a if a else None
+    return get_settings().artifacts_dir / Path(a).name if a else None

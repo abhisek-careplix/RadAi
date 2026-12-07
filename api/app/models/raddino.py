@@ -11,14 +11,14 @@ import numpy as np
 from PIL import Image
 
 from ..config import get_settings
-from . import device
+from . import device, local_model_dir
 
 
 @lru_cache
 def model():
     from transformers import AutoImageProcessor, AutoModel
 
-    rid = get_settings().raddino_id
+    rid = local_model_dir(get_settings().raddino_id)
     proc = AutoImageProcessor.from_pretrained(rid)
     m = AutoModel.from_pretrained(rid).to(device()).eval()
     return proc, m

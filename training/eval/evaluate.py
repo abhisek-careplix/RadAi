@@ -37,11 +37,12 @@ RADAI = HERE.parents[1]
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(RADAI / "api"))
 from metrics import WHO_TRIAGE, at_threshold, summary  # noqa: E402
+from paths import ACCURACY_PATH, ARTIFACTS_DIR, DATA_DIR  # noqa: E402
 
-DATA = RADAI / "data"
+DATA = DATA_DIR
 CACHE = DATA / "eval"
-OUT = HERE / "accuracy.json"
-TB_ART = RADAI / "training" / "tb" / "artifacts"
+OUT = ACCURACY_PATH
+TB_ART = ARTIFACTS_DIR
 
 QUESTION = (
     "You are screening chest radiographs for pulmonary tuberculosis. Look at this chest X-ray. "
@@ -88,8 +89,21 @@ def cached_run(name: str, rows: list[dict], fn, workers: int = 1) -> dict[str, d
     todo = [r for r in rows if r["file"] not in done]
     print(f"{name}: {len(done)} cached, {len(todo)} to run", flush=True)
     t0 = time.time()
+    def with_retry(r: dict) -> dict:
+        # Network drops and rate limits are transient: back off and retry before recording a failure.
+        for attempt in range(5):
+            try:
+                return fn(r)
+            except Exception as e:  # noqa: BLE001
+                transient = any(k in str(e) for k in ("429", "RESOURCE_EXHAUSTED", "nodename", "Broken pipe",
+                                                      "ConnectError", "timed out", "503", "502"))
+                if not transient or attempt == 4:
+                    raise
+                time.sleep(min(60, 4 * 2 ** attempt))
+        raise RuntimeError("unreachable")
+
     with path.open("a") as f, cf.ThreadPoolExecutor(workers) as ex:
-        futs = {ex.submit(fn, r): r for r in todo}
+        futs = {ex.submit(with_retry, r): r for r in todo}
         for i, fut in enumerate(cf.as_completed(futs), 1):
             r = futs[fut]
             try:
@@ -102,6 +116,20 @@ def cached_run(name: str, rows: list[dict], fn, workers: int = 1) -> dict[str, d
             if i % 10 == 0 or i == len(todo):
                 print(f"  {name} {i}/{len(todo)} ({(time.time() - t0) / i:.1f}s/img)", flush=True)
     return done
+
+
+_TOKEN = {"value": "", "exp": 0.0}
+
+
+def gcloud_identity_token() -> str:
+    """Identity token of the gcloud user, refreshed every 45 min (calls a private Cloud Run service)."""
+    import subprocess
+
+    if time.time() > _TOKEN["exp"]:
+        _TOKEN["value"] = subprocess.run(["gcloud", "auth", "print-identity-token"], check=True,
+                                         capture_output=True, text=True).stdout.strip()
+        _TOKEN["exp"] = time.time() + 45 * 60
+    return _TOKEN["value"]
 
 
 def medgemma_fn(url: str, model: str, key: str = ""):
@@ -117,7 +145,13 @@ def medgemma_fn(url: str, model: str, key: str = ""):
                 {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + img}},
                 {"type": "text", "text": QUESTION + " Answer in JSON."}]}],
         }
-        headers = {"Authorization": f"Bearer {key}"} if key else {}
+        if key == "google":  # running on Google Cloud: ID token from the metadata server
+            from app.gcp import audience, id_token
+
+            tok = id_token(audience(url))
+        else:
+            tok = gcloud_identity_token() if key == "gcloud" else key
+        headers = {"Authorization": f"Bearer {tok}"} if tok else {}
         resp = httpx.post(url.rstrip("/") + "/chat/completions", json=body, headers=headers, timeout=600)
         resp.raise_for_status()
         text = resp.json()["choices"][0]["message"]["content"]
@@ -149,7 +183,8 @@ def gemini_fn():
             contents=[types.Part.from_bytes(data=jpeg_bytes(DATA / "tb" / "images" / r["file"], 1536),
                                             mime_type="image/jpeg"), QUESTION],
             config=types.GenerateContentConfig(temperature=0, response_mime_type="application/json",
-                                               response_schema=Answer),
+                                               response_schema=Answer,
+                                               thinking_config=types.ThinkingConfig(thinking_level="low")),
         )
         a = resp.parsed or Answer.model_validate_json(resp.text)
         return {"score": a.tb_likelihood / 100, "abnormal": a.abnormal, "key_finding": a.key_finding[:200],
@@ -164,7 +199,7 @@ def main() -> None:
     ap.add_argument("--medgemma-url", default="http://127.0.0.1:8095/v1")
     ap.add_argument("--medgemma-model", default="medgemma-2-e4b")
     ap.add_argument("--medgemma-tag", default="e4b-q4-local")
-    ap.add_argument("--medgemma-key", default="")
+    ap.add_argument("--medgemma-key", default="", help='bearer token, or "gcloud" for a private Cloud Run service')
     ap.add_argument("--workers", type=int, default=1)
     a = ap.parse_args()
     want = {e.strip() for e in a.engines.split(",")}
@@ -232,7 +267,11 @@ def main() -> None:
                        "external_high_sensitivity": ext_hi,
                        "gate_metrics": {"standard": gm(v["test"]["at_threshold"], ext["at_threshold"]),
                                         "high_sensitivity": gm(hi, ext_hi)}})
-        primary_head = next((k for k in ("tb_head_medsiglip", "tb_head_raddino") if k in scores), None)
+        # The engine's primary TB model (registry routing): the head that passes the performance gate.
+        import os as _os
+
+        pref = _os.getenv("PRIMARY_TB_HEAD", "tb_head_raddino")
+        primary_head = next((k for k in (pref, "tb_head_raddino", "tb_head_medsiglip") if k in scores), None)
         if primary_head:
             thr = report["engines"][primary_head]["high_sensitivity"]["threshold"]
             scores["tb_head"] = scores[primary_head]
@@ -266,7 +305,7 @@ def main() -> None:
 
             _gemini_client()  # fail fast (no key / no Vertex config) instead of 160 failing calls
             fn, gm = gemini_fn()
-            res = cached_run(f"gemini_{gm}", rows, fn, max(a.workers, 4))
+            res = cached_run(f"gemini_{gm}", rows, fn, a.workers)
             add("gemini", f"Gemini ({gm})", {f: r["score"] for f, r in res.items()}, 0.5,
                 extra={"model": gm, "prompt": QUESTION})
         except Exception as e:  # noqa: BLE001
@@ -282,7 +321,7 @@ def main() -> None:
                                               "at_threshold": at_threshold(y, flag, 0.5)}
 
     OUT.write_text(json.dumps(report, indent=1, default=float))
-    with (HERE / "test_predictions.csv").open("w", newline="") as f:
+    with (OUT.parent / "test_predictions.csv").open("w", newline="") as f:
         w = csv.writer(f)
         cols = sorted(scores)
         w.writerow(["file", "source", "label", *cols])

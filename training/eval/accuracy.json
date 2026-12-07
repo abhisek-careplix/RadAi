@@ -119,7 +119,7 @@
     ]
    ],
    "at_threshold": {
-    "threshold": 0.5052988529205322,
+    "threshold": 0.5052989721298218,
     "tp": 69,
     "fn": 10,
     "tn": 76,
@@ -140,13 +140,13 @@
     "meets_who_minimal": false
    },
    "calibration": {
-    "brier": 0.061201341406618745,
-    "ece": 0.04688913125000003,
+    "brier": 0.06120133665625001,
+    "ece": 0.046889125,
     "table": [
      {
       "bin": "0.0-0.1",
       "n": 63,
-      "mean_predicted": 0.037238873015873,
+      "mean_predicted": 0.037238888888888884,
       "observed_rate": 0.031746031746031744
      },
      {
@@ -164,7 +164,7 @@
      {
       "bin": "0.3-0.4",
       "n": 4,
-      "mean_predicted": 0.32248075,
+      "mean_predicted": 0.32248075000000004,
       "observed_rate": 0.25
      },
      {
@@ -182,7 +182,7 @@
      {
       "bin": "0.6-0.7",
       "n": 3,
-      "mean_predicted": 0.6465486666666667,
+      "mean_predicted": 0.6465489999999999,
       "observed_rate": 0.6666666666666666
      },
      {
@@ -200,7 +200,7 @@
      {
       "bin": "0.9-1.0",
       "n": 56,
-      "mean_predicted": 0.976761232142857,
+      "mean_predicted": 0.97676125,
       "observed_rate": 1.0
      }
     ]
@@ -210,7 +210,7 @@
    "version": "tb-head-raddino-20261207",
    "threshold_source": "development-set out-of-fold, \u226590% sensitivity",
    "high_sensitivity": {
-    "threshold": 0.3156810700893402,
+    "threshold": 0.3156803846359253,
     "tp": 73,
     "fn": 6,
     "tn": 71,
@@ -378,7 +378,7 @@
     ]
    },
    "external_high_sensitivity": {
-    "threshold": 0.27004343271255493,
+    "threshold": 0.2700437009334564,
     "tp": 57,
     "fn": 1,
     "tn": 56,
@@ -584,7 +584,7 @@
     ]
    ],
    "at_threshold": {
-    "threshold": 0.2876925766468048,
+    "threshold": 0.28769025206565857,
     "tp": 69,
     "fn": 10,
     "tn": 59,
@@ -605,37 +605,37 @@
     "meets_who_minimal": false
    },
    "calibration": {
-    "brier": 0.1159862482326125,
-    "ece": 0.07530149999999997,
+    "brier": 0.11598631263975001,
+    "ece": 0.07530138749999997,
     "table": [
      {
       "bin": "0.0-0.1",
       "n": 35,
-      "mean_predicted": 0.047199085714285716,
+      "mean_predicted": 0.04719922857142857,
       "observed_rate": 0.05714285714285714
      },
      {
       "bin": "0.1-0.2",
       "n": 21,
-      "mean_predicted": 0.14309590476190476,
+      "mean_predicted": 0.14309595238095238,
       "observed_rate": 0.19047619047619047
      },
      {
       "bin": "0.2-0.3",
       "n": 14,
-      "mean_predicted": 0.24314021428571425,
+      "mean_predicted": 0.24314064285714282,
       "observed_rate": 0.2857142857142857
      },
      {
       "bin": "0.3-0.4",
       "n": 10,
-      "mean_predicted": 0.3508225,
+      "mean_predicted": 0.3508226,
       "observed_rate": 0.5
      },
      {
       "bin": "0.4-0.5",
       "n": 6,
-      "mean_predicted": 0.43102483333333336,
+      "mean_predicted": 0.43102366666666664,
       "observed_rate": 0.3333333333333333
      },
      {
@@ -647,25 +647,25 @@
      {
       "bin": "0.6-0.7",
       "n": 3,
-      "mean_predicted": 0.627097,
+      "mean_predicted": 0.6270966666666666,
       "observed_rate": 0.0
      },
      {
       "bin": "0.7-0.8",
       "n": 10,
-      "mean_predicted": 0.7485725,
+      "mean_predicted": 0.7485728,
       "observed_rate": 0.9
      },
      {
       "bin": "0.8-0.9",
       "n": 12,
-      "mean_predicted": 0.8344010833333333,
+      "mean_predicted": 0.8344009166666666,
       "observed_rate": 0.75
      },
      {
       "bin": "0.9-1.0",
       "n": 43,
-      "mean_predicted": 0.9678157209302327,
+      "mean_predicted": 0.9678155348837211,
       "observed_rate": 1.0
      }
     ]
@@ -675,7 +675,7 @@
    "version": "tb-head-xrv-20261207",
    "threshold_source": "development-set out-of-fold, \u226590% sensitivity",
    "high_sensitivity": {
-    "threshold": 0.14302219450473785,
+    "threshold": 0.1430218666791916,
     "tp": 76,
     "fn": 3,
     "tn": 42,
@@ -707,7 +707,7 @@
      0.5445070043103448
     ],
     "at_threshold": {
-     "threshold": 0.3138289153575897,
+     "threshold": 0.3138295114040375,
      "tp": 39,
      "fn": 19,
      "tn": 35,
@@ -959,7 +959,7 @@
     ]
    },
    "external_high_sensitivity": {
-    "threshold": 0.17939166724681854,
+    "threshold": 0.17939181625843048,
     "tp": 40,
     "fn": 18,
     "tn": 33,
@@ -1342,9 +1342,762 @@
      "said": "No obvious radiographic features of pulmonary tuberculosis are present in this chest X-ray."
     }
    ]
+  },
+  "gemini": {
+   "label": "Gemini (gemini-3.8-flash)",
+   "coverage": "160/160",
+   "n": 160,
+   "positives": 79,
+   "auc": 0.7938740428191906,
+   "auc_ci": [
+    0.7261251758087202,
+    0.8500586029067042
+   ],
+   "spec_at_90_sens": 0.012345679012345734,
+   "spec_at_95_sens": 0.012345679012345734,
+   "roc": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0506
+    ],
+    [
+     0.0,
+     0.1013
+    ],
+    [
+     0.0,
+     0.1266
+    ],
+    [
+     0.0,
+     0.1392
+    ],
+    [
+     0.0,
+     0.2152
+    ],
+    [
+     0.0,
+     0.2405
+    ],
+    [
+     0.0,
+     0.2532
+    ],
+    [
+     0.0123,
+     0.3038
+    ],
+    [
+     0.0123,
+     0.3291
+    ],
+    [
+     0.0123,
+     0.3797
+    ],
+    [
+     0.0123,
+     0.4684
+    ],
+    [
+     0.037,
+     0.5443
+    ],
+    [
+     0.0494,
+     0.5443
+    ],
+    [
+     0.1852,
+     0.6835
+    ],
+    [
+     0.9877,
+     1.0
+    ],
+    [
+     1.0,
+     1.0
+    ]
+   ],
+   "at_threshold": {
+    "threshold": 0.5,
+    "tp": 33,
+    "fn": 46,
+    "tn": 80,
+    "fp": 1,
+    "sensitivity": 0.4177215189873418,
+    "sensitivity_ci": [
+     0.3152645504906467,
+     0.5278094606341988
+    ],
+    "specificity": 0.9876543209876543,
+    "specificity_ci": [
+     0.9333295783588225,
+     0.9978174061393479
+    ],
+    "ppv": 0.9705882352941176,
+    "npv": 0.6349206349206349,
+    "accuracy": 0.70625,
+    "meets_who_minimal": false
+   },
+   "model": "gemini-3.8-flash",
+   "prompt": "You are screening chest radiographs for pulmonary tuberculosis. Look at this chest X-ray. Does it show radiographic features of pulmonary tuberculosis (active or prior), such as upper-zone opacities, cavitation, nodular or fibrotic change, hilar lymphadenopathy, pleural effusion or a miliary pattern? Give your likelihood that this patient has TB-related abnormality on this image."
+  },
+  "pipeline_rule": {
+   "label": "Engine rule: TB head (high-sens) flag OR independent reader \u226560",
+   "n": 160,
+   "positives": 79,
+   "at_threshold": {
+    "threshold": 0.5,
+    "tp": 72,
+    "fn": 7,
+    "tn": 75,
+    "fp": 6,
+    "sensitivity": 0.9113924050632911,
+    "sensitivity_ci": [
+     0.828214686221526,
+     0.9564152581542464
+    ],
+    "specificity": 0.9259259259259259,
+    "specificity_ci": [
+     0.8476694394931942,
+     0.965610838106474
+    ],
+    "ppv": 0.9230769230769231,
+    "npv": 0.9146341463414634,
+    "accuracy": 0.91875,
+    "meets_who_minimal": true
+   }
+  },
+  "tb_head_medsiglip": {
+   "label": "CarePlix TB head \u00b7 google/medsiglip-448",
+   "coverage": "160/160",
+   "n": 160,
+   "positives": 79,
+   "auc": 0.9826535396155649,
+   "auc_ci": [
+    0.9657719956243163,
+    0.994686669792155
+   ],
+   "spec_at_90_sens": 0.9259259259259259,
+   "spec_at_95_sens": 0.8641975308641976,
+   "roc": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0127
+    ],
+    [
+     0.0,
+     0.519
+    ],
+    [
+     0.0,
+     0.5443
+    ],
+    [
+     0.0,
+     0.7342
+    ],
+    [
+     0.0123,
+     0.7342
+    ],
+    [
+     0.0123,
+     0.8228
+    ],
+    [
+     0.0247,
+     0.8228
+    ],
+    [
+     0.0247,
+     0.8481
+    ],
+    [
+     0.037,
+     0.8481
+    ],
+    [
+     0.037,
+     0.8987
+    ],
+    [
+     0.0741,
+     0.8987
+    ],
+    [
+     0.0741,
+     0.9494
+    ],
+    [
+     0.1358,
+     0.9494
+    ],
+    [
+     0.1358,
+     0.962
+    ],
+    [
+     0.1852,
+     0.962
+    ],
+    [
+     0.1852,
+     0.9747
+    ],
+    [
+     0.2099,
+     0.9747
+    ],
+    [
+     0.2099,
+     0.9873
+    ],
+    [
+     0.2593,
+     0.9873
+    ],
+    [
+     0.2593,
+     1.0
+    ],
+    [
+     1.0,
+     1.0
+    ]
+   ],
+   "at_threshold": {
+    "threshold": 0.5780555605888367,
+    "tp": 66,
+    "fn": 13,
+    "tn": 79,
+    "fp": 2,
+    "sensitivity": 0.8354430379746836,
+    "sensitivity_ci": [
+     0.7385413250068678,
+     0.9012338604072236
+    ],
+    "specificity": 0.9753086419753086,
+    "specificity_ci": [
+     0.9143710880286573,
+     0.9932025550898129
+    ],
+    "ppv": 0.9705882352941176,
+    "npv": 0.8586956521739131,
+    "accuracy": 0.90625,
+    "meets_who_minimal": false
+   },
+   "calibration": {
+    "brier": 0.059079331580868755,
+    "ece": 0.05292826874999997,
+    "table": [
+     {
+      "bin": "0.0-0.1",
+      "n": 64,
+      "mean_predicted": 0.03332625,
+      "observed_rate": 0.015625
+     },
+     {
+      "bin": "0.1-0.2",
+      "n": 16,
+      "mean_predicted": 0.1360809375,
+      "observed_rate": 0.25
+     },
+     {
+      "bin": "0.2-0.3",
+      "n": 4,
+      "mean_predicted": 0.2358695,
+      "observed_rate": 0.75
+     },
+     {
+      "bin": "0.3-0.4",
+      "n": 1,
+      "mean_predicted": 0.333877,
+      "observed_rate": 0.0
+     },
+     {
+      "bin": "0.4-0.5",
+      "n": 2,
+      "mean_predicted": 0.4674375,
+      "observed_rate": 0.5
+     },
+     {
+      "bin": "0.5-0.6",
+      "n": 5,
+      "mean_predicted": 0.5337782000000001,
+      "observed_rate": 0.8
+     },
+     {
+      "bin": "0.6-0.7",
+      "n": 2,
+      "mean_predicted": 0.6524494999999999,
+      "observed_rate": 0.5
+     },
+     {
+      "bin": "0.7-0.8",
+      "n": 1,
+      "mean_predicted": 0.766414,
+      "observed_rate": 1.0
+     },
+     {
+      "bin": "0.8-0.9",
+      "n": 6,
+      "mean_predicted": 0.8618023333333333,
+      "observed_rate": 1.0
+     },
+     {
+      "bin": "0.9-1.0",
+      "n": 59,
+      "mean_predicted": 0.9891293898305085,
+      "observed_rate": 0.9830508474576272
+     }
+    ]
+   },
+   "variant": "medsiglip",
+   "backbone": "google/medsiglip-448",
+   "version": "tb-head-medsiglip-20261207",
+   "threshold_source": "development-set out-of-fold, \u226590% sensitivity",
+   "high_sensitivity": {
+    "threshold": 0.2824175953865051,
+    "tp": 71,
+    "fn": 8,
+    "tn": 76,
+    "fp": 5,
+    "sensitivity": 0.8987341772151899,
+    "sensitivity_ci": [
+     0.8126986682072592,
+     0.9477888163415664
+    ],
+    "specificity": 0.9382716049382716,
+    "specificity_ci": [
+     0.8635057380689226,
+     0.9733478809104459
+    ],
+    "ppv": 0.9342105263157895,
+    "npv": 0.9047619047619048,
+    "accuracy": 0.91875,
+    "meets_who_minimal": false
+   },
+   "high_sensitivity_prespecified": true,
+   "external": {
+    "train": "Shenzhen dev (n=530)",
+    "test": "Montgomery all (n=138)",
+    "n": 138,
+    "positives": 58,
+    "auc": 0.961853448275862,
+    "auc_ci": [
+     0.9185290948275863,
+     0.9928879310344827
+    ],
+    "at_threshold": {
+     "threshold": 0.5333722233772278,
+     "tp": 54,
+     "fn": 4,
+     "tn": 78,
+     "fp": 2,
+     "sensitivity": 0.9310344827586207,
+     "sensitivity_ci": [
+      0.8356610516539494,
+      0.9728561924018316
+     ],
+     "specificity": 0.975,
+     "specificity_ci": [
+      0.9133539994467789,
+      0.9931172511018748
+     ],
+     "ppv": 0.9642857142857143,
+     "npv": 0.9512195121951219,
+     "accuracy": 0.9565217391304348,
+     "meets_who_minimal": true
+    },
+    "roc": [
+     [
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0172
+     ],
+     [
+      0.0,
+      0.8103
+     ],
+     [
+      0.025,
+      0.8103
+     ],
+     [
+      0.025,
+      0.931
+     ],
+     [
+      0.2375,
+      0.931
+     ],
+     [
+      0.2375,
+      0.9483
+     ],
+     [
+      0.3625,
+      0.9483
+     ],
+     [
+      0.3625,
+      0.9655
+     ],
+     [
+      0.6125,
+      0.9655
+     ],
+     [
+      0.6125,
+      0.9828
+     ],
+     [
+      0.825,
+      0.9828
+     ],
+     [
+      0.825,
+      1.0
+     ],
+     [
+      1.0,
+      1.0
+     ]
+    ]
+   },
+   "external_high_sensitivity": {
+    "threshold": 0.2647581398487091,
+    "tp": 54,
+    "fn": 4,
+    "tn": 75,
+    "fp": 5,
+    "sensitivity": 0.9310344827586207,
+    "sensitivity_ci": [
+     0.8356610516539494,
+     0.9728561924018316
+    ],
+    "specificity": 0.9375,
+    "specificity_ci": [
+     0.8618967084664824,
+     0.9730110223020145
+    ],
+    "ppv": 0.9152542372881356,
+    "npv": 0.9493670886075949,
+    "accuracy": 0.9347826086956522,
+    "meets_who_minimal": true
+   },
+   "gate_metrics": {
+    "standard": {
+     "test_auc": 0.9826535396155649,
+     "test_sensitivity": 0.8354430379746836,
+     "test_specificity": 0.9753086419753086,
+     "external_auc": 0.961853448275862,
+     "external_sensitivity": 0.9310344827586207,
+     "external_specificity": 0.975
+    },
+    "high_sensitivity": {
+     "test_auc": 0.9826535396155649,
+     "test_sensitivity": 0.8987341772151899,
+     "test_specificity": 0.9382716049382716,
+     "external_auc": 0.961853448275862,
+     "external_sensitivity": 0.9310344827586207,
+     "external_specificity": 0.9375
+    }
+   }
+  },
+  "medsiglip": {
+   "label": "MedSigLIP zero-shot (TB pattern prompt)",
+   "coverage": "160/160",
+   "n": 160,
+   "positives": 79,
+   "auc": 0.47444913267698086,
+   "auc_ci": [
+    0.3823917799656196,
+    0.5680614158462259
+   ],
+   "spec_at_90_sens": 0.04938271604938271,
+   "spec_at_95_sens": 0.012345679012345734,
+   "roc": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0127
+    ],
+    [
+     0.0,
+     0.038
+    ],
+    [
+     0.0247,
+     0.0886
+    ],
+    [
+     0.037,
+     0.0886
+    ],
+    [
+     0.0494,
+     0.1139
+    ],
+    [
+     0.0494,
+     0.1266
+    ],
+    [
+     0.0617,
+     0.1392
+    ],
+    [
+     0.0864,
+     0.1392
+    ],
+    [
+     0.1111,
+     0.1519
+    ],
+    [
+     0.1111,
+     0.1772
+    ],
+    [
+     0.1235,
+     0.2152
+    ],
+    [
+     0.1481,
+     0.2152
+    ],
+    [
+     0.1481,
+     0.2405
+    ],
+    [
+     0.1605,
+     0.2532
+    ],
+    [
+     0.1852,
+     0.2532
+    ],
+    [
+     0.2716,
+     0.2658
+    ],
+    [
+     0.2716,
+     0.2911
+    ],
+    [
+     0.2963,
+     0.3038
+    ],
+    [
+     0.3086,
+     0.3038
+    ],
+    [
+     0.321,
+     0.3165
+    ],
+    [
+     0.321,
+     0.3291
+    ],
+    [
+     0.3457,
+     0.3418
+    ],
+    [
+     0.358,
+     0.3418
+    ],
+    [
+     0.358,
+     0.3671
+    ],
+    [
+     0.4074,
+     0.3797
+    ],
+    [
+     0.4198,
+     0.3797
+    ],
+    [
+     0.4321,
+     0.3924
+    ],
+    [
+     0.4321,
+     0.4051
+    ],
+    [
+     0.4444,
+     0.4177
+    ],
+    [
+     0.4938,
+     0.4177
+    ],
+    [
+     0.5309,
+     0.4304
+    ],
+    [
+     0.5309,
+     0.4684
+    ],
+    [
+     0.5432,
+     0.519
+    ],
+    [
+     0.5556,
+     0.519
+    ],
+    [
+     0.5679,
+     0.5443
+    ],
+    [
+     0.5679,
+     0.557
+    ],
+    [
+     0.5926,
+     0.557
+    ],
+    [
+     0.6296,
+     0.5696
+    ],
+    [
+     0.6296,
+     0.6203
+    ],
+    [
+     0.642,
+     0.6329
+    ],
+    [
+     0.6543,
+     0.6329
+    ],
+    [
+     0.6667,
+     0.6456
+    ],
+    [
+     0.6667,
+     0.6582
+    ],
+    [
+     0.7284,
+     0.6709
+    ],
+    [
+     0.7778,
+     0.6709
+    ],
+    [
+     0.8272,
+     0.6835
+    ],
+    [
+     0.8272,
+     0.7089
+    ],
+    [
+     0.8395,
+     0.7089
+    ],
+    [
+     0.8889,
+     0.7342
+    ],
+    [
+     0.8889,
+     0.7722
+    ],
+    [
+     0.9136,
+     0.8228
+    ],
+    [
+     0.9383,
+     0.8228
+    ],
+    [
+     0.9506,
+     0.8734
+    ],
+    [
+     0.9506,
+     0.9114
+    ],
+    [
+     0.963,
+     0.9241
+    ],
+    [
+     0.9753,
+     0.9241
+    ],
+    [
+     0.9877,
+     0.9494
+    ],
+    [
+     0.9877,
+     0.962
+    ],
+    [
+     1.0,
+     1.0
+    ]
+   ],
+   "at_threshold": {
+    "threshold": 0.5,
+    "tp": 0,
+    "fn": 79,
+    "tn": 81,
+    "fp": 0,
+    "sensitivity": 0.0,
+    "sensitivity_ci": [
+     0.0,
+     0.04637283683559951
+    ],
+    "specificity": 1.0,
+    "specificity_ci": [
+     0.954720325877871,
+     0.9999999999999999
+    ],
+    "ppv": NaN,
+    "npv": 0.50625,
+    "accuracy": 0.50625,
+    "meets_who_minimal": false
+   }
   }
  },
- "generated_at": "2026-12-07T18:43:38+00:00",
+ "generated_at": "2026-12-07T21:34:16+00:00",
  "test_set": {
   "n": 160,
   "tb": 79,

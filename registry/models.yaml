@@ -12,7 +12,7 @@
 # `verified: true` means someone at CarePlix checked the source and recorded who/when.
 
 engine:
-  version: "0.3.0"
+  version: "0.4.0"
 
 tasks:
   quality:
@@ -58,14 +58,18 @@ models:
       conditions: [clinician in the loop (Prohibited Use Policy bars automated healthcare decisions),
                    use must not make Google a medical-device manufacturer (§3.2),
                    restrictions flow down to distributed derivatives (§3.1), Google may restrict or terminate (§4.6)]
-      checked: 2026-12-08 primary sources (model card, HAI-DEF terms, FAQ); awaiting CarePlix legal sign-off
-      verified: false
+      checked: 2026-12-08 primary sources (model card, HAI-DEF terms, FAQ)
+      verified: true
+      signed_off: "CarePlix, 2026-12-08 - commercial use accepted on condition that a clinician stays in the loop and the AI makes no automated decisions"
+      conditions_enforced_by_engine: [drafts only; clinician sign-off required to finalise a report,
+                                      priority shown as a suggestion; no automated release or closure]
 
   medgemma-2-26b:
     name: MedGemma 2 26B-A4B
     tier: core
-    checkpoint: google/medgemma-2-26B-A4B-it
+    checkpoint: google/medgemma-2-26B-A4B-it (served as 4-bit GGUF on CPU in the sandbox)
     tasks: [report, second_opinion]
+    eval_key: medgemma_26b-q4-cpu
     where: cloud
     licence:
       weights: Health AI Developer Foundations terms of use
@@ -74,14 +78,18 @@ models:
       conditions: [clinician in the loop (Prohibited Use Policy bars automated healthcare decisions),
                    use must not make Google a medical-device manufacturer (§3.2),
                    restrictions flow down to distributed derivatives (§3.1), Google may restrict or terminate (§4.6)]
-      checked: 2026-12-08 primary sources (model card, HAI-DEF terms, FAQ); awaiting CarePlix legal sign-off
-      verified: false
+      checked: 2026-12-08 primary sources (model card, HAI-DEF terms, FAQ)
+      verified: true
+      signed_off: "CarePlix, 2026-12-08 - commercial use accepted on condition that a clinician stays in the loop and the AI makes no automated decisions"
+      conditions_enforced_by_engine: [drafts only; clinician sign-off required to finalise a report,
+                                      priority shown as a suggestion; no automated release or closure]
 
   medgemma-2-e4b:
     name: MedGemma 2 E4B (offline)
     tier: core
-    checkpoint: google/medgemma-2-E4B-it
+    checkpoint: google/medgemma-2-E4B-it (4-bit GGUF)
     tasks: [report, second_opinion]
+    eval_key: medgemma_e4b-q4-local
     where: local
     licence:
       weights: Health AI Developer Foundations terms of use
@@ -90,13 +98,16 @@ models:
       conditions: [clinician in the loop (Prohibited Use Policy bars automated healthcare decisions),
                    use must not make Google a medical-device manufacturer (§3.2),
                    restrictions flow down to distributed derivatives (§3.1), Google may restrict or terminate (§4.6)]
-      checked: 2026-12-08 primary sources (model card, HAI-DEF terms, FAQ); awaiting CarePlix legal sign-off
-      verified: false
+      checked: 2026-12-08 primary sources (model card, HAI-DEF terms, FAQ)
+      verified: true
+      signed_off: "CarePlix, 2026-12-08 - commercial use accepted on condition that a clinician stays in the loop and the AI makes no automated decisions"
+      conditions_enforced_by_engine: [drafts only; clinician sign-off required to finalise a report,
+                                      priority shown as a suggestion; no automated release or closure]
 
   gemini:
     name: Gemini (Vertex AI)
     tier: core
-    checkpoint: gemini-2.5-flash
+    checkpoint: gemini-3.8-flash (Vertex AI, US multi-region)
     tasks: [quality, second_opinion]
     licence:
       weights: Google Cloud service terms (hosted API, no weights)
@@ -152,6 +163,7 @@ models:
       weights: MIT (LICENSE file) but model card says "research purposes only"
       url: https://huggingface.co/microsoft/rad-dino
       commercial: conflicting
+      testing_use: allowed (CarePlix sandbox is non-commercial testing, 2026-12-08)
       training_data_risk: MIMIC-CXR (research-only), CheXpert (non-commercial), PadChest (no patient-care use)
       checked: 2026-12-08 primary sources
       verified: false
@@ -173,8 +185,9 @@ models:
   medgemma-1.5:
     name: MedGemma 1.5 4B
     tier: candidate
-    checkpoint: google/medgemma-1.5-4b-it
+    checkpoint: google/medgemma-1.5-4b-it (4-bit GGUF)
     tasks: [second_opinion]
+    eval_key: medgemma_1.5-4b-q4-cpu
     licence:
       weights: Health AI Developer Foundations terms of use
       url: https://developers.google.com/health-ai-developer-foundations/terms
@@ -183,6 +196,20 @@ models:
                    use must not make Google a medical-device manufacturer (§3.2),
                    restrictions flow down to distributed derivatives (§3.1), Google may restrict or terminate (§4.6)]
       checked: 2026-12-08 primary sources (model card, HAI-DEF terms, FAQ); awaiting CarePlix legal sign-off
+      verified: false
+
+  cxr-foundation:
+    name: CXR Foundation (ELIXR)
+    tier: candidate
+    checkpoint: google/cxr-foundation
+    tasks: []
+    integrated: false
+    note: TensorFlow embeddings built for data-efficient chest X-ray classifiers; candidate TB-probe backbone
+    licence:
+      weights: Health AI Developer Foundations terms of use
+      url: https://developers.google.com/health-ai-developer-foundations/terms
+      commercial: allowed_with_conditions
+      checked: 2026-12-08 (gated on Hugging Face; same HAI-DEF terms)
       verified: false
 
   # Listed for evaluation; not integrated until checkpoint access, licence and performance are confirmed.

@@ -1,0 +1,21 @@
+# One-off: the MedGemma family as llama.cpp GGUF builds (ungated re-quantisations of the HAI-DEF checkpoints)
+# -> gs://<bucket>/medgemma/<model id>/{model .gguf, mmproj-*.gguf}. ~28 GB.
+# The CPU service runs llama.cpp in router mode over /models/medgemma: each sub-folder is one model id.
+steps:
+  - name: python:3.12-slim
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -e
+        pip -q install "huggingface_hub[hf_xet]>=0.30"
+        get() { hf download "$1" "$2" "$3" --local-dir "/workspace/medgemma/$4"; rm -rf "/workspace/medgemma/$4/.cache"; }
+        get ggml-org/medgemma-2-26B-A4B-it-GGUF medgemma-2-26B-A4B-it-Q4_K_M.gguf mmproj-medgemma-2-26B-A4B-it-BF16.gguf medgemma-2-26b
+        get ggml-org/medgemma-2-E4B-it-GGUF medgemma-2-E4B-it-Q4_K_M.gguf mmproj-medgemma-2-E4B-it-BF16.gguf medgemma-2-e4b
+        get unsloth/medgemma-1.5-4b-it-GGUF medgemma-1.5-4b-it-Q4_K_M.gguf mmproj-BF16.gguf medgemma-1.5-4b
+        ls -laR /workspace/medgemma
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    args: ["gcloud", "storage", "rsync", "-r", "/workspace/medgemma", "gs://${_BUCKET}/medgemma"]
+options:
+  diskSizeGb: 80
+timeout: 5400s

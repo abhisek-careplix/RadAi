@@ -43,6 +43,7 @@ services:
       ORTHANC__POSTGRESQL__DATABASE: orthanc
       ORTHANC__POSTGRESQL__USERNAME: radai
       ORTHANC__POSTGRESQL__PASSWORD: ${POSTGRES_PASSWORD:-radai}
+      ORTHANC__POSTGRESQL__INDEX_CONNECTIONS_COUNT: "1"   # default is 50; keep tiny shared Postgres instances safe
       ORTHANC__LUA_SCRIPTS: '["/scripts/radai.lua"]'
       RADAI_WEBHOOK_URL: ${RADAI_WEBHOOK_URL:-http://host.docker.internal:8000/api/orthanc/stable-study}
       RADAI_WEBHOOK_TOKEN: ${WEBHOOK_TOKEN:-change-me}

@@ -11,7 +11,7 @@ from functools import lru_cache
 from PIL import Image
 
 from ..config import get_settings
-from . import device
+from . import device, local_model_dir
 
 PROMPTS = {
     "Upper-lobe opacity or cavitation (TB pattern)": (
@@ -32,7 +32,7 @@ PROMPTS = {
 def model():
     from transformers import AutoModel, AutoProcessor
 
-    mid = get_settings().medsiglip_id
+    mid = local_model_dir(get_settings().medsiglip_id)
     proc = AutoProcessor.from_pretrained(mid)
     m = AutoModel.from_pretrained(mid).to(device()).eval()
     texts = [t for pair in PROMPTS.values() for t in pair]

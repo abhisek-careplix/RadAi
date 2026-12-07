@@ -1,8 +1,9 @@
-# One-off: copy gated model weights from Hugging Face into the private models bucket.
-#   weights/<MedGemma repo name>/   plain checkpoint directory for vLLM
-#   hf/hub/models--google--medsiglip-448  Hugging Face cache layout for the API (HF_HOME=/models/hf)
+# One-off: MedSigLIP (gated) + RAD-DINO as PLAIN model folders -> gs://<bucket>/plain/<name>/ (~4 GB).
+# Plain folders, not the Hugging Face cache layout: the cache links files with symlinks, which Cloud Storage
+# cannot store. The API loads them by path (MEDSIGLIP_ID=/models/plain/medsiglip-448, RADDINO_ID=/models/plain/rad-dino).
+# Needs Secret Manager secret hf-token from an account that accepted the HAI-DEF terms.
 steps:
-  - name: python:3.12
+  - name: python:3.12-slim
     entrypoint: bash
     secretEnv: [HF_TOKEN]
     args:
@@ -10,21 +11,16 @@ steps:
       - |
         set -e
         pip -q install "huggingface_hub[hf_xet]>=0.30"
-        NAME=$(basename "${_MEDGEMMA}")
-        hf download "${_MEDGEMMA}" --local-dir "/workspace/weights/$$NAME"
-        HF_HOME=/workspace/hf hf download google/medsiglip-448
+        hf download google/medsiglip-448 --local-dir /workspace/plain/medsiglip-448
+        hf download microsoft/rad-dino config.json preprocessor_config.json model.safetensors --local-dir /workspace/plain/rad-dino
+        rm -rf /workspace/plain/*/.cache
+        ls -la /workspace/plain/*
   - name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
-    entrypoint: bash
-    args:
-      - -c
-      - |
-        gcloud storage rsync -r /workspace/weights gs://${_BUCKET}/weights
-        gcloud storage rsync -r /workspace/hf gs://${_BUCKET}/hf
+    args: ["gcloud", "storage", "rsync", "-r", "/workspace/plain", "gs://${_BUCKET}/plain"]
 availableSecrets:
   secretManager:
     - versionName: projects/$PROJECT_ID/secrets/hf-token/versions/latest
       env: HF_TOKEN
 options:
-  machineType: E2_HIGHCPU_8
-  diskSizeGb: 200
-timeout: 7200s
+  diskSizeGb: 30
+timeout: 3600s

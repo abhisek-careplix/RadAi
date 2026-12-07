@@ -156,7 +156,13 @@ def analyze(im: Image.Image) -> tuple[dict, dict[str, Image.Image]]:
     quality = decide.quality_gate(second)
     tb_call = decide.tb_decision(tb_primary, band)
     disagree = decide.disagreements(tb_call, second, shadow_tb)
-    tri = decide.triage(quality, tb_call, disagree, bool(tb_primary and tb_primary["validated"]))
+    gate_note = ""
+    if tb_primary and not tb_primary["validated"]:
+        g = tb_primary["gates"]
+        gate_note = ("Non-commercial testing: TB model passed the performance gate; licence not cleared for "
+                     "commercial use" if g["performance_gate"]["passed"]
+                     else "Non-commercial testing: TB model has not passed the performance gate")
+    tri = decide.triage(quality, tb_call, disagree, bool(tb_primary and tb_primary["validated"]), gate_note)
 
     observations = []
     for f in (out.get("zero_shot") or []):
@@ -198,6 +204,8 @@ def analyze(im: Image.Image) -> tuple[dict, dict[str, Image.Image]]:
                            "version": (tb_out.get(m) or {}).get("version", "")} for m in engines if ":" not in m}
 
     result = {
+        # HAI-DEF conditions (MedSigLIP / MedGemma): decision support only, a clinician makes every decision.
+        "decision_support_only": True, "clinician_review_required": True,
         "validated_for_clinical_use": bool(tb_primary and tb_primary["validated"]),
         "mode": s.engine_mode, "engine_version": reg["engine"]["version"],
         "image": {"width": im.width, "height": im.height},
@@ -231,8 +239,13 @@ def compose(verified, tb_call, quality, parts, unsupported, tb_primary, trace) -
         lines += ["", "ENGINE CHECK: the draft contains statements not backed by verified findings:"]
         lines += [f"  - [{u['concept']}] {u['sentence']}" for u in unsupported]
     if tb_primary:
+        g = tb_primary.get("gates") or {}
+        perf = (g.get("performance_gate") or {}).get("passed")
+        lic = (g.get("licence_gate") or {}).get("passed")
+        gates = ("passed CarePlix licence and performance gates" if tb_primary["validated"] else
+                 f"performance gate {'passed' if perf else 'NOT passed'}; licence gate "
+                 f"{'passed' if lic else 'NOT passed (non-commercial testing only)'}")
         lines += ["", f"TB model: {tb_primary['name']} ({tb_primary['version']}), score {tb_call.get('score', 0):.2f}, "
-                      f"threshold {tb_call.get('threshold', 0):.2f} ({tb_call.get('operating_point')}); "
-                      f"{'passed' if tb_primary['validated'] else 'NOT passed'} CarePlix licence/performance gates."]
+                      f"threshold {tb_call.get('threshold', 0):.2f} ({tb_call.get('operating_point')}); {gates}."]
     lines += [f"Engine {trace['engine_version']} · mode {trace['mode']} · registry {trace['registry_digest']}"]
     return "\n".join(lines)

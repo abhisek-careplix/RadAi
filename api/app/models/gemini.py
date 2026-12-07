@@ -42,8 +42,7 @@ def client():
 
     s = get_settings()
     if s.google_genai_use_vertexai:
-        return genai.Client(vertexai=True, project=s.google_cloud_project or None,
-                            location=s.google_cloud_location)
+        return genai.Client(vertexai=True, project=s.google_cloud_project or None, location=s.gemini_location)
     if not s.gemini_api_key:
         raise RuntimeError("GEMINI_API_KEY not set (or set GOOGLE_GENAI_USE_VERTEXAI=true on Google Cloud)")
     return genai.Client(api_key=s.gemini_api_key)
@@ -61,7 +60,8 @@ def independent_read(im: Image.Image) -> dict:
         model=model,
         contents=[types.Part.from_bytes(data=buf.getvalue(), mime_type="image/jpeg"), PROMPT],
         config=types.GenerateContentConfig(temperature=0, response_mime_type="application/json",
-                                           response_schema=IndependentRead),
+                                           response_schema=IndependentRead,
+                                           thinking_config=types.ThinkingConfig(thinking_level="low")),
     )
     parsed = resp.parsed or IndependentRead.model_validate_json(resp.text)
     return {**parsed.model_dump(), "model": model}

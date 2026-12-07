@@ -31,6 +31,7 @@ app = FastAPI(title="CarePlix RadAI API", version="0.2.0",
 app.add_middleware(CORSMiddleware, allow_origins=[o for o in s.cors_origins.split(",") if o],
                    allow_methods=["GET", "POST", "PUT"], allow_headers=["*"])
 WORKERS = ThreadPoolExecutor(max_workers=1, thread_name_prefix="radai-analysis")
+PANEL_WORKERS = ThreadPoolExecutor(max_workers=2, thread_name_prefix="radai-panel")  # network-bound readers
 
 
 def db():
@@ -133,9 +134,8 @@ def accuracy() -> dict:
     """Held-out accuracy of every engine (written by training/eval/evaluate.py)."""
     import json
 
-    from .config import RADAI_ROOT
 
-    p = RADAI_ROOT / "training" / "eval" / "accuracy.json"
+    p = s.accuracy_path
     if not p.exists():
         raise HTTPException(404, "No accuracy report yet: run `make eval`")
     return json.loads(p.read_text())
@@ -326,6 +326,90 @@ def study_audit(study_id: str, session: Session = Depends(db)) -> list[dict]:
     load_study(session, study_id)
     rows = session.scalars(select(AuditEvent).where(AuditEvent.study_id == study_id).order_by(AuditEvent.at)).all()
     return [{"at": r.at.isoformat(), "actor": r.actor, "kind": r.kind, "payload": r.payload} for r in rows]
+
+
+# ---------- Model panel: every pre-trained reader's TB opinion beside its measured accuracy ----------
+
+READER_INFO = {
+    "medgemma-2-26b": ("MedGemma 2 26B-A4B", "medgemma_26b-q4-cpu"),
+    "medgemma-2-e4b": ("MedGemma 2 E4B", "medgemma_e4b-q4-local"),
+    "medgemma-1.5-4b": ("MedGemma 1.5 4B", "medgemma_1.5-4b-q4-cpu"),
+}
+
+
+def _measured(key: str | None) -> dict | None:
+    import json
+
+
+    p = s.accuracy_path
+    if not key or not p.exists():
+        return None
+    e = json.loads(p.read_text()).get("engines", {}).get(key)
+    if not e:
+        return None
+    t = e.get("at_threshold") or {}
+    return {"auc": e.get("auc"), "auc_ci": e.get("auc_ci"), "n": e.get("n"),
+            "sensitivity": t.get("sensitivity"), "specificity": t.get("specificity"),
+            "threshold": t.get("threshold"), "coverage": e.get("coverage")}
+
+
+@app.get("/api/panel")
+def panel_readers() -> dict:
+    """Readers that can be asked on demand, plus the measured accuracy of every engine on the held-out set."""
+    readers = [{"id": r, "name": READER_INFO.get(r, (r, None))[0], "measured": _measured(READER_INFO.get(r, (r, None))[1])}
+               for r in [x.strip() for x in s.medgemma_readers.split(",") if x.strip()] if "medgemma" in s.enabled]
+    fixed = {k: _measured(k) for k in ("gemini", "xrv_abnormal", "tb_head_medsiglip", "tb_head_raddino", "tb_head_xrv",
+                                       "medsiglip")}
+    return {"readers": readers, "measured": fixed}
+
+
+@app.post("/api/studies/{study_id}/panel/{reader}", status_code=202)
+def run_panel_reader(study_id: str, reader: str, session: Session = Depends(db)) -> dict:
+    allowed = [x.strip() for x in s.medgemma_readers.split(",") if x.strip()]
+    if reader not in allowed or "medgemma" not in s.enabled:
+        raise HTTPException(404, f"Reader not available here: {reader}")
+    st = load_study(session, study_id)
+    a = st.analyses[-1] if st.analyses else None
+    if not a or a.status != "completed":
+        raise HTTPException(409, "Run the analysis first")
+    _set_panel(a.id, reader, {"status": "running", "name": READER_INFO.get(reader, (reader,))[0]})
+    PANEL_WORKERS.submit(_panel_job, a.id, st.orthanc_instance_id, reader)
+    return {"reader": reader, "status": "running"}
+
+
+def _set_panel(analysis_id: str, reader: str, value: dict) -> None:
+    with SessionLocal() as session:
+        a = session.get(Analysis, analysis_id)
+        result = dict(a.result or {})
+        panel = dict(result.get("panel") or {})
+        panel[reader] = value
+        result["panel"] = panel
+        a.result = result  # reassign: JSON columns are not mutation-tracked
+        session.commit()
+
+
+def _panel_job(analysis_id: str, instance_id: str, reader: str) -> None:
+    import time as _t
+
+    from .models import medgemma
+
+    name, key = READER_INFO.get(reader, (reader, None))
+    t0 = _t.monotonic()
+    try:
+        im = imaging.decode(orthanc().instance_file(instance_id))
+        out = medgemma.read_tb(im, reader)
+        val = {"status": "completed", "name": name, **out, "seconds": round(_t.monotonic() - t0, 1),
+               "measured": _measured(key)}
+    except Exception as e:  # noqa: BLE001
+        val = {"status": "failed", "name": name, "detail": f"{type(e).__name__}: {str(e)[:200]}",
+               "seconds": round(_t.monotonic() - t0, 1)}
+    _set_panel(analysis_id, reader, val)
+    with SessionLocal() as session:
+        a = session.get(Analysis, analysis_id)
+        session.add(AuditEvent(study_id=a.study_id, kind="panel_read",
+                               payload={"analysis_id": analysis_id, "reader": reader, "status": val["status"],
+                                        "tb_likelihood": val.get("tb_likelihood")}))
+        session.commit()
 
 
 # ---------- PACS: Orthanc notifies us of new studies ----------

@@ -26,6 +26,9 @@ export type SecondOpinion = {
   tb_likelihood: number; abnormal: boolean; observed_findings: string[]; model: string;
 };
 
+export type Measured = { auc?: number; auc_ci?: [number, number]; n?: number; sensitivity?: number; specificity?: number; threshold?: number; coverage?: string } | null;
+export type PanelRead = { status: string; name: string; tb_likelihood?: number; abnormal?: boolean; key_finding?: string; seconds?: number; detail?: string; measured?: Measured };
+
 export type Result = {
   mode: string; engine_version: string; validated_for_clinical_use: boolean;
   quality: { status: string; reason: string; projection?: string; image_quality?: string };
@@ -43,6 +46,7 @@ export type Result = {
   report: string;
   engines: Record<string, EngineState>;
   audit: Json;
+  panel?: Record<string, PanelRead>;
   pacs_writeback?: boolean | string;
   image: { width: number; height: number };
 };
@@ -91,6 +95,8 @@ export const api = {
   status: () => fetch("/api/status", { cache: "no-store" }).then(j<Json>),
   registry: () => fetch("/api/registry", { cache: "no-store" }).then(j<Json>),
   audit: (id: string) => fetch(`/api/studies/${id}/audit`, { cache: "no-store" }).then(j<Json[]>),
+  panel: () => fetch("/api/panel", { cache: "no-store" }).then(j<{ readers: { id: string; name: string; measured: Measured }[]; measured: Record<string, Measured> }>),
+  runPanel: (id: string, reader: string) => fetch(`/api/studies/${id}/panel/${reader}`, { method: "POST" }).then(j<Json>),
   accuracy: () => fetch("/api/accuracy", { cache: "no-store" }).then(j<Json>),
   upload: (file: File) => {
     const fd = new FormData();

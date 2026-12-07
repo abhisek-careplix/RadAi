@@ -22,9 +22,11 @@ RADAI = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RADAI / "api"))
 
 from app.models import medsiglip, raddino, xrv  # noqa: E402
+sys.path.insert(0, str(RADAI / "training"))
+from paths import DATA_DIR  # noqa: E402
 from app.models.tb import xrv_score_vector  # noqa: E402
 
-DATA = RADAI / "data" / "tb"
+DATA = DATA_DIR / "tb"
 
 
 def manifest() -> list[dict]:

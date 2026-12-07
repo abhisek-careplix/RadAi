@@ -85,3 +85,40 @@ def draft_from_verified(im: Image.Image, verified: dict) -> dict:
     out = json.loads(m.group(0) if m else text)
     return {"findings": str(out["findings"])[:4000], "impression": str(out["impression"])[:2000],
             "patient_summary": str(out["patient_summary"])[:1500], "model": j.get("model", s.medgemma_model)}
+
+
+# ---- Model panel: an independent TB read, asked exactly as in training/eval/evaluate.py ----
+
+READ_QUESTION = (
+    "You are screening chest radiographs for pulmonary tuberculosis. Look at this chest X-ray. "
+    "Does it show radiographic features of pulmonary tuberculosis (active or prior), such as upper-zone "
+    "opacities, cavitation, nodular or fibrotic change, hilar lymphadenopathy, pleural effusion or a miliary "
+    "pattern? Give your likelihood that this patient has TB-related abnormality on this image."
+)
+READ_SCHEMA = {
+    "type": "object",
+    "properties": {"tb_likelihood": {"type": "integer", "minimum": 0, "maximum": 100},
+                   "abnormal": {"type": "boolean"}, "key_finding": {"type": "string"}},
+    "required": ["tb_likelihood", "abnormal", "key_finding"],
+}
+
+
+def read_tb(im: Image.Image, model: str) -> dict:
+    """One reader's TB opinion. Research signal only: shown beside its measured accuracy, never used to decide."""
+    s = get_settings()
+    body = {
+        "model": model, "temperature": 0, "max_tokens": 200,
+        "chat_template_kwargs": {"enable_thinking": False},
+        "response_format": {"type": "json_schema", "json_schema": {"name": "tb", "schema": READ_SCHEMA}},
+        "messages": [{"role": "user", "content": [
+            {"type": "image_url", "image_url": {"url": data_uri(im, 896, "JPEG")}},
+            {"type": "text", "text": READ_QUESTION + " Answer in JSON."}]}],
+    }
+    r = httpx.post(s.medgemma_url.rstrip("/") + "/chat/completions", json=body, headers=_headers(),
+                   timeout=s.medgemma_timeout_s)
+    r.raise_for_status()
+    text = r.json()["choices"][0]["message"].get("content") or ""
+    m = re.search(r"\{.*\}", text, re.S)
+    j = json.loads(m.group(0) if m else text)
+    return {"tb_likelihood": int(j["tb_likelihood"]), "abnormal": bool(j["abnormal"]),
+            "key_finding": str(j.get("key_finding", ""))[:300], "model": model}

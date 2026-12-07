@@ -38,9 +38,10 @@ RADAI = HERE.parents[1]
 sys.path.insert(0, str(HERE.parent))
 from metrics import at_threshold, summary, threshold_for_sensitivity  # noqa: E402
 from tracking import mlflow_run  # noqa: E402
+from paths import ARTIFACTS_DIR, DATA_DIR  # noqa: E402
 
-DATA = RADAI / "data" / "tb"
-ART = HERE / "artifacts"
+DATA = DATA_DIR / "tb"
+ART = ARTIFACTS_DIR
 SEED = 20261207
 TARGET_SENS = 0.90
 # Second, high-sensitivity operating point. Declared on 2026-12-07 before any MedSigLIP result existed

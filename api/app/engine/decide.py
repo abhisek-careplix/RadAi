@@ -62,7 +62,7 @@ def disagreements(tb: dict, second: dict | None, shadow_tb: list[dict]) -> list[
     return out
 
 
-def triage(quality: dict, tb: dict, disagree: list[dict], primary_validated: bool) -> dict:
+def triage(quality: dict, tb: dict, disagree: list[dict], primary_validated: bool, gate_note: str = "") -> dict:
     if quality["status"] == "reject":
         return {"priority": "check image", "reasons": [quality["reason"]]}
     reasons = []
@@ -76,7 +76,7 @@ def triage(quality: dict, tb: dict, disagree: list[dict], primary_validated: boo
     if quality["status"] == "limited":
         reasons.append(f"Limited image quality: {quality['reason']}")
     if not primary_validated:
-        reasons.append("Research mode: TB model has not passed all CarePlix gates")
+        reasons.append(gate_note or "Research mode: TB model has not passed all CarePlix gates")
     urgent = tb["call"] in ("positive", "indeterminate") or any(d["escalates"] for d in disagree)
     return {"priority": "review first" if urgent else "routine", "reasons": reasons}
 

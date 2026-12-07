@@ -17,7 +17,7 @@ def mlflow_run(experiment: str, run_name: str):
     except ImportError:
         yield None
         return
-    data = RADAI / "data"
+    data = Path(os.getenv("RADAI_MLFLOW_DIR", RADAI / "data"))
     data.mkdir(exist_ok=True)
     mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", f"sqlite:///{data / 'mlflow.db'}"))
     if mlflow.get_experiment_by_name(experiment) is None:

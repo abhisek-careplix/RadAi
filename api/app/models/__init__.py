@@ -9,6 +9,30 @@ from ..config import get_settings
 GPU_LOCK = threading.Lock()  # one inference at a time: keeps peak GPU/unified memory bounded
 
 
+def local_model_dir(path: str) -> str:
+    """Model folders on the Cloud Storage mount (/models/...) are copied once to local memory (/tmp) before loading.
+
+    Loading straight from the gcsfuse mount memory-maps the weights over the network, so every forward pass
+    re-reads them from the bucket (measured: 20 s per image instead of about 1 s). Hub ids and local paths pass
+    through unchanged.
+    """
+    import os
+    import shutil
+
+    if not path.startswith("/models/") or not os.path.isdir(path):
+        return path
+    dest = os.path.join("/tmp/models", os.path.relpath(path, "/models"))
+    marker = os.path.join(dest, ".complete")
+    if not os.path.exists(marker):
+        tmp = dest + ".partial"
+        shutil.rmtree(tmp, ignore_errors=True)
+        shutil.copytree(path, tmp)
+        shutil.rmtree(dest, ignore_errors=True)
+        os.replace(tmp, dest)
+        open(marker, "w").close()
+    return dest
+
+
 @lru_cache
 def device() -> str:
     import torch

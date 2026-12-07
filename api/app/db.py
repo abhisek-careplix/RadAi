@@ -70,7 +70,8 @@ class AuditEvent(Base):
     payload: Mapped[dict] = mapped_column(JSON, default=dict)
 
 
-engine = create_engine(get_settings().database_url, pool_pre_ping=True, future=True)
+engine = create_engine(get_settings().database_url, pool_pre_ping=True, future=True,
+                       pool_size=get_settings().db_pool_size, max_overflow=1, pool_recycle=1800)
 SessionLocal = sessionmaker(engine, expire_on_commit=False)
 
 

@@ -1,58 +1,79 @@
 #!/usr/bin/env bash
-# CarePlix RadAI → Google Cloud (sandbox). Idempotent: re-run to update.
+# CarePlix RadAI → Google Cloud, LOW-COST SANDBOX (project careplix-labs, us-central1). Idempotent: re-run to update.
 #
-#   radai-web       Cloud Run (Next.js)             public entry, protected by IAP (Google sign-in)
-#   radai-api       Cloud Run + NVIDIA L4           XRV, RAD-DINO, MedSigLIP, TB head; Gemini via Vertex AI
-#   radai-medgemma  Cloud Run + NVIDIA RTX PRO 6000 vLLM serving MedGemma 2 26B-A4B (bf16)
-#   radai-orthanc   Cloud Run                       Orthanc PACS + OHIF + DICOMweb, files stored in Cloud SQL
-#   radai-pg        Cloud SQL PostgreSQL 16         RadAI tables + Orthanc index/storage
-#   gs://<project>-radai-models                     MedGemma + MedSigLIP weights, mounted read-only
+# Cost design: no GPUs, every service scales to zero and is capped at one instance; MedGemma, Orthanc and the web
+# app use request-based billing (no charge while idle); only the API keeps CPU between requests (analysis runs
+# after the upload returns); no new always-on resources
+# (Postgres lives on the existing careplix-voice-labs instance, capped at ~5 connections). A budget alert is
+# created on the project's billing account.
 #
-# Everything except radai-web is private (Cloud Run IAM); services call each other with Google ID tokens.
-# Prerequisites (run yourself): gcloud auth login; a Hugging Face token with the HAI-DEF terms accepted on
-# google/medgemma-2-26B-A4B-it and google/medsiglip-448, stored once with:
+#   radai-web       Cloud Run  1 vCPU / 512Mi   Next.js UI, Google sign-in via IAP; proxies API + Orthanc/OHIF
+#   radai-api       Cloud Run  4 vCPU / 8Gi     CarePlix Engine: MedSigLIP + TB head (CPU); Gemini via Vertex AI
+#   radai-medgemma  Cloud Run  8 vCPU / 32Gi    llama.cpp router on CPU: MedGemma 2 26B, MedGemma 2 E4B, MedGemma 1.5 (4-bit GGUF)
+#   radai-orthanc   Cloud Run  1 vCPU / 2Gi     Orthanc PACS + OHIF + DICOMweb; DICOM files stored in Cloud SQL
+#   Cloud SQL       careplix-voice-labs (existing db-f1-micro, shared): databases radai + radai_orthanc, user radai
+#   gs://<project>-radai-models                 MedSigLIP + MedGemma GGUF weights, mounted read-only
+#
+# Only radai-web is reachable from the internet (behind IAP). Everything else is private Cloud Run IAM;
+# services call each other with Google ID tokens.
+#
+# Prerequisites: gcloud auth login (as a careplix-labs owner/editor) and a Hugging Face token whose account has
+# accepted the HAI-DEF terms for google/medsiglip-448, stored once with:
 #   printf %s "hf_..." | gcloud secrets create hf-token --data-file=- --project careplix-labs
 set -euo pipefail
 
 PROJECT=${PROJECT:-careplix-labs}
 REGION=${REGION:-us-central1}
-IAP_MEMBERS=${IAP_MEMBERS:-domain:careplix.com}          # who may open the web app
-MEDGEMMA_HF=${MEDGEMMA_HF:-google/medgemma-2-26B-A4B-it}
-MEDGEMMA_NAME=${MEDGEMMA_NAME:-medgemma-2-26b}
-MEDGEMMA_GPU=${MEDGEMMA_GPU:-nvidia-rtx-pro-6000}         # fallback: nvidia-l4 with MEDGEMMA_HF=google/medgemma-2-E4B-it
-GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.5-flash}
+IAP_MEMBERS=${IAP_MEMBERS:-domain:careplix.com}   # who may open the web app
+BUDGET_USD=${BUDGET_USD:-50}                       # monthly budget alert for the project
+GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.8-flash}
+MG_GPU=${MG_GPU:-0}   # 1: MedGemma on an NVIDIA L4 (needs Cloud Run GPU quota: g.co/cloudrun/gpu-quota); 0: CPU only
+if [ "$MG_GPU" = 1 ]; then MG_DRAFT=${MG_DRAFT:-medgemma-2-26b}; else MG_DRAFT=${MG_DRAFT:-medgemma-2-e4b}; fi
+MG_READERS=${MG_READERS:-medgemma-2-26b,medgemma-2-e4b,medgemma-1.5-4b}   # on-demand Model panel readers
 STEP=${1:-all}
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)                 # radai/
 NUM=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')
 AR="$REGION-docker.pkg.dev/$PROJECT/radai"
 BUCKET="$PROJECT-radai-models"
-SQL="radai-pg"
+SQL=${SQL:-careplix-voice-labs}   # existing shared instance (CarePlix Voice); RadAI adds its own databases
 CONN="$PROJECT:$REGION:$SQL"
 url() { echo "https://$1-$NUM.$REGION.run.app"; }
 WEB=$(url radai-web); API=$(url radai-api); ORTHANC=$(url radai-orthanc); MG=$(url radai-medgemma)
+MGG=$(url radai-medgemma-gpu); [ "$MG_GPU" = 1 ] && MGURL=$MGG || MGURL=$MG
 g() { gcloud --project "$PROJECT" --quiet "$@"; }
 secret() {  # secret <name> <value-if-new>
   g secrets describe "$1" >/dev/null 2>&1 || printf %s "$2" | g secrets create "$1" --data-file=- --replication-policy=automatic >/dev/null
 }
 sa() { echo "radai-$1@$PROJECT.iam.gserviceaccount.com"; }
 log() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
+LABELS="--labels=app=radai,env=sandbox"
 
 foundation() {
-  log "APIs"
+  log "APIs (all pay-per-use; nothing here has a standing charge except Cloud SQL)"
   g services enable run.googleapis.com artifactregistry.googleapis.com cloudbuild.googleapis.com \
     sqladmin.googleapis.com secretmanager.googleapis.com aiplatform.googleapis.com storage.googleapis.com \
-    iap.googleapis.com
-  log "Artifact Registry, bucket, service accounts"
-  g artifacts repositories describe radai --location "$REGION" >/dev/null 2>&1 ||
-    g artifacts repositories create radai --repository-format=docker --location "$REGION"
+    iap.googleapis.com billingbudgets.googleapis.com cloudbilling.googleapis.com
+
+  log "Artifact Registry (keeps only the 3 newest images per service), bucket, service accounts"
+  if ! g artifacts repositories describe radai --location "$REGION" >/dev/null 2>&1; then
+    g artifacts repositories create radai --repository-format=docker --location "$REGION" $LABELS
+  fi
+  cat > /tmp/radai-ar-cleanup.json <<'JSON'
+[{"name": "keep-3", "action": {"type": "Keep"}, "mostRecentVersions": {"keepCount": 3}},
+ {"name": "delete-old", "action": {"type": "Delete"}, "condition": {"olderThan": "1d"}}]
+JSON
+  g artifacts repositories set-cleanup-policies radai --location "$REGION" --policy /tmp/radai-ar-cleanup.json --no-dry-run >/dev/null
   g storage buckets describe "gs://$BUCKET" >/dev/null 2>&1 ||
-    g storage buckets create "gs://$BUCKET" --location "$REGION" --uniform-bucket-level-access
-  for s in web api orthanc medgemma; do
+    g storage buckets create "gs://$BUCKET" --location "$REGION" --uniform-bucket-level-access --default-storage-class STANDARD
+  for s in web api orthanc medgemma train; do
     g iam service-accounts describe "$(sa $s)" >/dev/null 2>&1 ||
       g iam service-accounts create "radai-$s" --display-name "RadAI $s"
   done
-  g projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$(sa api)" --role roles/aiplatform.user --condition=None >/dev/null
+  for s in api train; do
+    g projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$(sa $s)" --role roles/aiplatform.user --condition=None >/dev/null
+  done
+  g storage buckets add-iam-policy-binding "gs://$BUCKET" --member "serviceAccount:$(sa train)" --role roles/storage.objectAdmin >/dev/null
   for s in api orthanc; do
     g projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:$(sa $s)" --role roles/cloudsql.client --condition=None >/dev/null
   done
@@ -60,81 +81,107 @@ foundation() {
     g storage buckets add-iam-policy-binding "gs://$BUCKET" --member "serviceAccount:$(sa $s)" --role roles/storage.objectViewer >/dev/null
   done
 
-  log "Cloud SQL (PostgreSQL 16)"
-  if ! g sql instances describe "$SQL" >/dev/null 2>&1; then
-    g sql instances create "$SQL" --database-version POSTGRES_16 --region "$REGION" --edition ENTERPRISE \
-      --tier db-custom-1-3840 --storage-size 20 --storage-auto-increase --backup-start-time 03:00
-  fi
-  DBPW=$(openssl rand -hex 18)
+  log "Cloud SQL: RadAI databases + user on the shared $SQL instance (no new instance)"
+  g sql instances describe "$SQL" >/dev/null || { echo "Cloud SQL instance $SQL not found"; exit 1; }
   if ! g secrets describe radai-database-url >/dev/null 2>&1; then
+    DBPW=$(openssl rand -hex 18)
     g sql users create radai --instance "$SQL" --password "$DBPW" >/dev/null 2>&1 || g sql users set-password radai --instance "$SQL" --password "$DBPW"
     secret radai-db-password "$DBPW"
     secret radai-database-url "postgresql+psycopg://radai:$DBPW@/radai?host=/cloudsql/$CONN"
   fi
-  for db in radai orthanc; do g sql databases describe "$db" --instance "$SQL" >/dev/null 2>&1 || g sql databases create "$db" --instance "$SQL"; done
+  for db in radai radai_orthanc; do g sql databases describe "$db" --instance "$SQL" >/dev/null 2>&1 || g sql databases create "$db" --instance "$SQL"; done
 
   log "Secrets"
-  OPW=$(openssl rand -hex 16)
-  secret radai-orthanc-password "$OPW"
+  secret radai-orthanc-password "$(openssl rand -hex 16)"
   OPW=$(g secrets versions access latest --secret radai-orthanc-password)
   secret radai-orthanc-users "{\"radai\": \"$OPW\"}"
   secret radai-webhook-token "$(openssl rand -hex 24)"
-  for s in api web; do
-    for k in radai-orthanc-password radai-webhook-token radai-database-url; do
-      g secrets add-iam-policy-binding "$k" --member "serviceAccount:$(sa $s)" --role roles/secretmanager.secretAccessor >/dev/null
-    done
-  done
-  for k in radai-orthanc-users radai-webhook-token radai-db-password; do
-    g secrets add-iam-policy-binding "$k" --member "serviceAccount:$(sa orthanc)" --role roles/secretmanager.secretAccessor >/dev/null
-  done
+  grant() { g secrets add-iam-policy-binding "$1" --member "serviceAccount:$(sa "$2")" --role roles/secretmanager.secretAccessor >/dev/null; }
+  for k in radai-orthanc-password radai-webhook-token radai-database-url; do grant "$k" api; done
+  grant radai-orthanc-password web
+  for k in radai-orthanc-users radai-webhook-token radai-db-password; do grant "$k" orthanc; done
+
+  budget
+}
+
+budget() {
+  log "Budget alert: \$$BUDGET_USD/month on $PROJECT (50/90/100% emails to billing admins)"
+  BA=$(gcloud billing projects describe "$PROJECT" --format='value(billingAccountName)' 2>/dev/null | sed 's#billingAccounts/##')
+  if [ -z "$BA" ]; then echo "  no billing account visible to this login; create the budget in the console"; return; fi
+  if gcloud billing budgets list --billing-account "$BA" --format='value(displayName)' 2>/dev/null | grep -qx "radai-sandbox"; then
+    echo "  budget exists"; return
+  fi
+  gcloud billing budgets create --billing-account "$BA" --display-name radai-sandbox \
+    --budget-amount "${BUDGET_USD}USD" --filter-projects "projects/$PROJECT" \
+    --threshold-rule percent=0.5 --threshold-rule percent=0.9 --threshold-rule percent=1.0 >/dev/null \
+    || echo "  could not create the budget (needs Billing Account Administrator); create it in the console"
 }
 
 weights() {
-  log "Copy model weights to gs://$BUCKET (Cloud Build, one-off, ~55 GB)"
-  g secrets describe hf-token >/dev/null 2>&1 || { echo "Missing secret hf-token (see header)"; exit 1; }
-  NUM_SA="$NUM@cloudbuild.gserviceaccount.com"
-  g secrets add-iam-policy-binding hf-token --member "serviceAccount:$NUM_SA" --role roles/secretmanager.secretAccessor >/dev/null || true
-  g builds submit --no-source --config "$ROOT/deploy/gcp/cloudbuild-weights.yaml" --region "$REGION" \
-    --substitutions "_BUCKET=$BUCKET,_MEDGEMMA=$MEDGEMMA_HF"
+  log "MedGemma family (2 26B, 2 E4B, 1.5) GGUF -> gs://$BUCKET/medgemma/<model id>/ (ungated builds)"
+  if ! gcloud storage ls "gs://$BUCKET/medgemma/medgemma-1.5-4b/" >/dev/null 2>&1; then
+    g builds submit --no-source --config "$ROOT/deploy/gcp/cloudbuild-gguf.yaml" --region "$REGION" --substitutions "_BUCKET=$BUCKET"
+  else echo "  already present"; fi
+  log "MedSigLIP + RAD-DINO -> gs://$BUCKET/plain (MedSigLIP is gated; needs secret hf-token)"
+  if ! g secrets describe hf-token >/dev/null 2>&1; then
+    echo "  skipped: create the hf-token secret first (see header), then re-run: $0 weights"; return
+  fi
+  if gcloud storage ls "gs://$BUCKET/plain/medsiglip-448/config.json" >/dev/null 2>&1; then echo "  already present"; return; fi
+  for sa_ in "$NUM-compute@developer.gserviceaccount.com" "$NUM@cloudbuild.gserviceaccount.com"; do
+    g secrets add-iam-policy-binding hf-token --member "serviceAccount:$sa_" --role roles/secretmanager.secretAccessor >/dev/null 2>&1 || true
+  done
+  g builds submit --no-source --config "$ROOT/deploy/gcp/cloudbuild-weights.yaml" --region "$REGION" --substitutions "_BUCKET=$BUCKET"
 }
 
 build() {
-  log "Build images (Cloud Build)"
+  log "Build images (Cloud Build, default machine)"
   g builds submit "$ROOT" --config "$ROOT/deploy/gcp/cloudbuild-api.yaml" --region "$REGION" --substitutions "_IMAGE=$AR/api:latest"
   g builds submit "$ROOT/web" --tag "$AR/web:latest" --region "$REGION"
   g builds submit "$ROOT/infra/orthanc" --tag "$AR/orthanc:latest" --region "$REGION"
+  g builds submit "$ROOT/infra/medgemma" --tag "$AR/medgemma:latest" --region "$REGION"
+  g builds submit "$ROOT/infra/medgemma-gpu" --tag "$AR/medgemma-gpu:latest" --region "$REGION"
 }
 
 deploy() {
-  log "radai-orthanc"
-  g run deploy radai-orthanc --image "$AR/orthanc:latest" --region "$REGION" --service-account "$(sa orthanc)" \
-    --no-allow-unauthenticated --port 8042 --cpu 2 --memory 4Gi --min-instances 1 --max-instances 1 \
-    --no-cpu-throttling --add-cloudsql-instances "$CONN" \
-    --set-env-vars "^@^ORTHANC__NAME=CAREPLIX-RADAI@ORTHANC__AUTHENTICATION_ENABLED=true@ORTHANC__STABLE_AGE=10@DICOM_WEB_PLUGIN_ENABLED=true@OHIF_PLUGIN_ENABLED=true@ORTHANC__OHIF__DATA_SOURCE=dicom-web@POSTGRESQL_PLUGIN_ENABLED=true@ORTHANC__POSTGRESQL__HOST=/cloudsql/$CONN@ORTHANC__POSTGRESQL__DATABASE=orthanc@ORTHANC__POSTGRESQL__USERNAME=radai@ORTHANC__POSTGRESQL__ENABLE_STORAGE=true@ORTHANC__LUA_SCRIPTS=[\"/scripts/radai.lua\"]@RADAI_WEBHOOK_URL=$API/api/orthanc/stable-study@RADAI_WEBHOOK_AUDIENCE=$API" \
+  local common="--region $REGION --min-instances 0 --max-instances 1 $LABELS --execution-environment gen2"
+
+  log "radai-orthanc (scales to zero; DICOM stored in Cloud SQL)"
+  g run deploy radai-orthanc --image "$AR/orthanc:latest" $common --service-account "$(sa orthanc)" \
+    --no-allow-unauthenticated --port 8042 --cpu 1 --memory 2Gi --cpu-throttling \
+    --add-cloudsql-instances "$CONN" \
+    --set-env-vars "^@^ORTHANC__NAME=CAREPLIX-RADAI@ORTHANC__AUTHENTICATION_ENABLED=true@ORTHANC__STABLE_AGE=10@DICOM_WEB_PLUGIN_ENABLED=true@OHIF_PLUGIN_ENABLED=true@ORTHANC__OHIF__DATA_SOURCE=dicom-web@POSTGRESQL_PLUGIN_ENABLED=true@ORTHANC__POSTGRESQL__HOST=/cloudsql/$CONN@ORTHANC__POSTGRESQL__DATABASE=radai_orthanc@ORTHANC__POSTGRESQL__USERNAME=radai@ORTHANC__POSTGRESQL__ENABLE_STORAGE=true@ORTHANC__POSTGRESQL__INDEX_CONNECTIONS_COUNT=1@ORTHANC__LUA_SCRIPTS=[\"/scripts/radai.lua\"]@RADAI_WEBHOOK_URL=$API/api/orthanc/stable-study@RADAI_WEBHOOK_AUDIENCE=$API" \
     --set-secrets "ORTHANC__REGISTERED_USERS=radai-orthanc-users:latest,ORTHANC__POSTGRESQL__PASSWORD=radai-db-password:latest,RADAI_WEBHOOK_TOKEN=radai-webhook-token:latest"
 
-  log "radai-medgemma (vLLM · $MEDGEMMA_HF · $MEDGEMMA_GPU)"
-  local cpu=20 mem=80Gi
-  [ "$MEDGEMMA_GPU" = nvidia-l4 ] && cpu=8 mem=32Gi
-  g run deploy radai-medgemma --image vllm/vllm-openai:latest --region "$REGION" --service-account "$(sa medgemma)" \
-    --no-allow-unauthenticated --port 8080 --cpu "$cpu" --memory "$mem" --gpu 1 --gpu-type "$MEDGEMMA_GPU" \
-    --no-gpu-zonal-redundancy --no-cpu-throttling --min-instances 0 --max-instances 1 --concurrency 8 --timeout 900 \
-    --startup-probe "tcpSocket.port=8080,initialDelaySeconds=60,periodSeconds=20,failureThreshold=60,timeoutSeconds=10" \
+  log "radai-medgemma (llama.cpp router on CPU: MedGemma 2 26B, 2 E4B, 1.5; scales to zero)"
+  g run deploy radai-medgemma --image "$AR/medgemma:latest" $common --service-account "$(sa medgemma)" \
+    --no-allow-unauthenticated --port 8080 --cpu 8 --memory 32Gi --cpu-throttling --concurrency 4 --timeout 900 \
+    --set-env-vars "LLAMA_CACHE=/tmp/llama-cache" \
+    --startup-probe "tcpSocket.port=8080,initialDelaySeconds=5,periodSeconds=10,failureThreshold=30,timeoutSeconds=5" \
     --add-volume "name=models,type=cloud-storage,bucket=$BUCKET,readonly=true" --add-volume-mount "volume=models,mount-path=/models" \
-    --command vllm --args "serve,/models/weights/$(basename "$MEDGEMMA_HF"),--served-model-name,$MEDGEMMA_NAME,--port,8080,--max-model-len,8192,--limit-mm-per-prompt,{\"image\":1},--gpu-memory-utilization,0.90"
+    --args="--models-dir,/models/medgemma,--models-max,2,--host,0.0.0.0,--port,8080,-c,8192,-np,1,-t,8,--load-mode,none"
 
-  log "radai-api (GPU: nvidia-l4)"
-  g run deploy radai-api --image "$AR/api:latest" --region "$REGION" --service-account "$(sa api)" \
-    --no-allow-unauthenticated --cpu 8 --memory 32Gi --gpu 1 --gpu-type nvidia-l4 --no-gpu-zonal-redundancy \
-    --no-cpu-throttling --min-instances 0 --max-instances 1 --concurrency 8 --timeout 900 \
+  if [ "$MG_GPU" = 1 ]; then
+    log "radai-medgemma-gpu (llama.cpp router on an NVIDIA L4: MedGemma 2 26B drafts; scales to zero)"
+    g run deploy radai-medgemma-gpu --image "$AR/medgemma-gpu:latest" $common --service-account "$(sa medgemma)" \
+      --no-allow-unauthenticated --port 8080 --cpu 8 --memory 32Gi --gpu 1 --gpu-type nvidia-l4 --no-gpu-zonal-redundancy \
+      --no-cpu-throttling --cpu-boost --concurrency 4 --timeout 900 \
+      --set-env-vars "LLAMA_CACHE=/tmp/llama-cache" \
+      --startup-probe "tcpSocket.port=8080,initialDelaySeconds=5,periodSeconds=10,failureThreshold=30,timeoutSeconds=5" \
+      --add-volume "name=models,type=cloud-storage,bucket=$BUCKET,readonly=true" --add-volume-mount "volume=models,mount-path=/models" \
+      --args="--models-dir,/models/medgemma,--models-max,1,--host,0.0.0.0,--port,8080,-c,8192,-np,2,-ngl,99,--load-mode,none"
+  fi
+
+  log "radai-api (CPU; CarePlix Engine with MedSigLIP + TB head; Gemini via Vertex AI)"
+  g run deploy radai-api --image "$AR/api:latest" $common --service-account "$(sa api)" \
+    --no-allow-unauthenticated --cpu 8 --memory 16Gi --no-cpu-throttling --cpu-boost --concurrency 8 --timeout 900 \
     --add-cloudsql-instances "$CONN" \
     --add-volume "name=models,type=cloud-storage,bucket=$BUCKET,readonly=true" --add-volume-mount "volume=models,mount-path=/models" \
-    --set-env-vars "^@^RADAI_MODELS=xrv,raddino,medsiglip,tb,medgemma,gemini@ORTHANC_URL=$ORTHANC@ORTHANC_AUTH=google@ORTHANC_PUBLIC_URL=$WEB/orthanc@MEDGEMMA_URL=$MG/v1@MEDGEMMA_AUTH=google@MEDGEMMA_MODEL=$MEDGEMMA_NAME@MEDGEMMA_TIMEOUT_S=600@GOOGLE_GENAI_USE_VERTEXAI=true@GOOGLE_CLOUD_PROJECT=$PROJECT@GOOGLE_CLOUD_LOCATION=$REGION@GEMINI_MODEL=$GEMINI_MODEL@HF_HOME=/models/hf@HF_HUB_OFFLINE=1@CORS_ORIGINS=$WEB" \
+    --set-env-vars "^@^RADAI_MODELS=medsiglip,raddino,xrv,tb,medgemma,gemini@ENGINE_MODE=research@ORTHANC_URL=$ORTHANC@ORTHANC_AUTH=google@ORTHANC_PUBLIC_URL=$WEB/orthanc@MEDGEMMA_URL=$MGURL/v1@MEDGEMMA_AUTH=google@MEDGEMMA_MODEL=$MG_DRAFT@MEDGEMMA_READERS=$MG_READERS@MEDGEMMA_TIMEOUT_S=600@GOOGLE_GENAI_USE_VERTEXAI=true@GOOGLE_CLOUD_PROJECT=$PROJECT@GOOGLE_CLOUD_LOCATION=$REGION@GEMINI_MODEL=$GEMINI_MODEL@GEMINI_LOCATION=us@MEDSIGLIP_ID=/models/plain/medsiglip-448@RADDINO_ID=/models/plain/rad-dino@HF_HUB_OFFLINE=1@DB_POOL_SIZE=2@ARTIFACTS_DIR=/models/artifacts@ACCURACY_PATH=/models/artifacts/accuracy.json@CORS_ORIGINS=$WEB" \
     --set-secrets "DATABASE_URL=radai-database-url:latest,ORTHANC_PASSWORD=radai-orthanc-password:latest,WEBHOOK_TOKEN=radai-webhook-token:latest"
 
-  log "radai-web (IAP)"
-  g run deploy radai-web --image "$AR/web:latest" --region "$REGION" --service-account "$(sa web)" \
-    --no-allow-unauthenticated --iap --cpu 1 --memory 1Gi --min-instances 0 --max-instances 3 \
+  log "radai-web (IAP: Google sign-in for $IAP_MEMBERS)"
+  g run deploy radai-web --image "$AR/web:latest" $common --service-account "$(sa web)" \
+    --no-allow-unauthenticated --iap --cpu 1 --memory 512Mi \
     --set-env-vars "API_URL=$API,API_AUTH=google,ORTHANC_URL=$ORTHANC,ORTHANC_AUTH=google,ORTHANC_USER=radai" \
     --set-secrets "ORTHANC_PASSWORD=radai-orthanc-password:latest"
 
@@ -145,17 +192,63 @@ deploy() {
   inv radai-orthanc "serviceAccount:$(sa api)"
   inv radai-orthanc "serviceAccount:$(sa web)"
   inv radai-medgemma "serviceAccount:$(sa api)"
+  [ "$MG_GPU" = 1 ] && inv radai-medgemma-gpu "serviceAccount:$(sa api)"
+  g beta services identity create --service iap.googleapis.com >/dev/null 2>&1 || true
   inv radai-web "serviceAccount:service-$NUM@gcp-sa-iap.iam.gserviceaccount.com"
   g iap web add-iam-policy-binding --resource-type cloud-run --service radai-web --region "$REGION" \
     --member "$IAP_MEMBERS" --role roles/iap.httpsResourceAccessor >/dev/null
   log "Done. Open $WEB (Google sign-in required for $IAP_MEMBERS)"
 }
 
+data() {
+  log "Upload the TB evaluation data + caches to gs://$BUCKET/data (private; NIH terms: within CarePlix only)"
+  gcloud storage rsync -r "$ROOT/data/tb" "gs://$BUCKET/data/tb" --exclude='.*\.DS_Store$'
+  gcloud storage rsync -r "$ROOT/data/eval" "gs://$BUCKET/data/eval"
+  gcloud storage rsync -r "$ROOT/training/tb/artifacts" "gs://$BUCKET/artifacts"
+  gcloud storage cp "$ROOT/training/eval/accuracy.json" "gs://$BUCKET/artifacts/accuracy.json"
+}
+
+job() {
+  log "radai-train: training + evaluation as a Cloud Run Job (CPU; pay per run)"
+  g run jobs deploy radai-train --image "$AR/api:latest" --region "$REGION" --service-account "$(sa train)" $LABELS \
+    --cpu 8 --memory 16Gi --task-timeout 3h --max-retries 0 --execution-environment gen2 \
+    --add-volume "name=models,type=cloud-storage,bucket=$BUCKET" --add-volume-mount "volume=models,mount-path=/models" \
+    --command sh --args /app/training/cloud_job.sh \
+    --set-env-vars "^@^GOOGLE_GENAI_USE_VERTEXAI=true@GOOGLE_CLOUD_PROJECT=$PROJECT@GEMINI_MODEL=$GEMINI_MODEL@GEMINI_LOCATION=us@MEDGEMMA_URL=$MGURL/v1@MEDGEMMA_AUTH=google@OMP_NUM_THREADS=8@MEDSIGLIP_ID=/models/plain/medsiglip-448@RADDINO_ID=/models/plain/rad-dino"
+  g run services add-iam-policy-binding radai-medgemma --region "$REGION" --member "serviceAccount:$(sa train)" --role roles/run.invoker >/dev/null
+  [ "$MG_GPU" = 1 ] && g run services add-iam-policy-binding radai-medgemma-gpu --region "$REGION" --member "serviceAccount:$(sa train)" --role roles/run.invoker >/dev/null
+  echo "  run: gcloud run jobs execute radai-train --region $REGION --project $PROJECT [--update-env-vars STEPS=...]"
+}
+
+warm() {
+  log "Warm for a demo: keep the API and MedGemma loaded (CPU: about \$0.75/hour; GPU: about \$2/hour). Run '$0 cool' after."
+  g run services update radai-api --region "$REGION" --min-instances 1
+  if [ "$MG_GPU" = 1 ]; then g run services update radai-medgemma-gpu --region "$REGION" --min-instances 1
+  else g run services update radai-medgemma --region "$REGION" --min-instances 1; fi
+  # pre-load the drafting model so the first report does not wait for it
+  TOKEN=$(gcloud auth print-identity-token)
+  curl -s -m 900 -o /dev/null -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" "$MGURL/v1/chat/completions" \
+    -d "{\"model\":\"$MG_DRAFT\",\"max_tokens\":1,\"messages\":[{\"role\":\"user\",\"content\":\"ok\"}]}" || true
+  curl -s -m 300 -o /dev/null -H "Authorization: Bearer $TOKEN" "$API/api/status" || true
+}
+
+cool() {
+  log "Cool: back to scale-to-zero (no idle cost)"
+  g run services update radai-api --region "$REGION" --min-instances 0
+  g run services update radai-medgemma --region "$REGION" --min-instances 0
+  g run services update radai-medgemma-gpu --region "$REGION" --min-instances 0 2>/dev/null || true
+}
+
 case "$STEP" in
   foundation) foundation ;;
+  budget) budget ;;
   weights) weights ;;
   build) build ;;
+  data) data ;;
+  warm) warm ;;
+  cool) cool ;;
+  job) job ;;
   deploy) deploy ;;
-  all) foundation; weights; build; deploy ;;
-  *) echo "usage: $0 [foundation|weights|build|deploy|all]"; exit 2 ;;
+  all) foundation; weights; build; deploy; data; job ;;
+  *) echo "usage: $0 [foundation|budget|weights|build|deploy|data|job|warm|cool|all]"; exit 2 ;;
 esac

@@ -31,23 +31,27 @@ For every chest X-ray the engine:
 6. **Records an audit trace** of every model, version, gate status, timing, the image hash, and every human
    report save or sign-off.
 
-## Accuracy (held-out, 2026-12-08)
+## Accuracy (held-out, trained and evaluated in the cloud, 2026-12-08)
 
-Same 160 held-out images (79 TB) for every engine; external check = trained on Shenzhen only, tested on Montgomery.
+Same 160 held-out NIH images (79 TB) for every engine. "New hospital" = trained on Shenzhen only, tested on all
+138 Montgomery images. The TB heads use the high-sensitivity operating point (≥95% sensitivity on development data).
 
-| Engine | Test AUC (95% CI) | Sens / spec @ high-sens point | External AUC | External sens / spec | Gates |
+| Engine | Held-out AUC (95% CI) | Test sens / spec | New-hospital AUC | New-hospital sens / spec | Gates |
 |---|---|---|---|---|---|
-| TB head · RAD-DINO probe | 0.977 (0.959–0.992) | 92.4% / 87.7% † | 0.955 | 98.3% / 70.0% † | performance ✅ · licence ❌ |
+| TB head · MedSigLIP probe (core) | **0.983** (0.966–0.995) | 89.9% / 93.8% | **0.962** | 93.1% / 93.8% | performance: misses 90% test sensitivity by one case (71/79) |
+| TB head · RAD-DINO probe | 0.977 (0.959–0.992) | 92.4% / 87.7% † | 0.955 | 98.3% / 70.0% † | performance ✅ → **primary** in non-commercial testing; licence ❌ |
 | TB head · TorchXRayVision probe | 0.910 (0.859–0.953) | 96.2% / 51.9% † | **0.447** | 69.0% / 41.2% | performance ❌ (site shortcuts) |
-| TorchXRayVision, max lung finding (no TB head) | 0.722 | 86.1% / 25.9% @ 0.5 | – | – | – |
-| MedGemma 2 E4B, 4-bit, local | **0.500** | 0% / 100% | – | – | answered "no TB" for all 160 |
-| TB head · MedSigLIP probe (core) | pending Hugging Face access | | | | |
-| MedGemma 2 26B, MedGemma 1.5 (bf16, GPU) | pending GCP deploy | | | | |
+| Gemini 3.8 Flash, independent read | 0.794 (0.726–0.850) | 41.8% / 98.8% at 50/100 | – | – | escalation only |
+| TorchXRayVision, max lung finding | 0.722 | 86.1% / 25.9% | – | – | not a TB screener |
+| MedSigLIP zero-shot (TB prompt) | 0.474 | – | – | – | useless without a trained head |
+| MedGemma 2 E4B (4-bit), TB question | 0.500 | 0% / 100% | – | – | answered "no TB" for all 160 |
+| Rule: RAD-DINO head OR Gemini ≥ 60 | – | 94.9% / 86.4% | – | – | current engine behaviour |
+| Rule: MedSigLIP head OR Gemini ≥ 60 | – | 91.1% / 92.6% | – | – | if MedSigLIP becomes primary |
 
-† The high-sensitivity operating point (≥95% sensitivity on development data) was declared after these heads'
-standard-point results were seen. It is pre-specified only for the MedSigLIP head. Full details, ROC curves and CIs
-are on the app's **Accuracy** page (`training/eval/accuracy.json`). WHO TPP for a TB triage test: minimal ≥90%
-sensitivity with ≥70% specificity.
+† The high-sensitivity point was declared after these heads' first results were seen (post-hoc); it is
+pre-specified for the MedSigLIP head. WHO TPP for a TB triage test: minimal ≥90% sensitivity with ≥70% specificity.
+MedGemma 2 26B and 1.5 are pending (CPU-only until Cloud Run GPU quota is granted). Details, ROC curves and CIs
+are on the app's **Accuracy** page (`training/eval/accuracy.json`).
 
 ## Licences (checked 2026-12-08 from primary sources; awaiting CarePlix legal sign-off)
 
@@ -94,25 +98,39 @@ Trained weights and per-image predictions are **not** committed: the NIH data te
 terms restrict redistribution. Re-create them with the commands above. Production copies live in MLflow and the
 private GCS bucket.
 
-## Deploy to Google Cloud (sandbox: project `careplix-labs`, region `us-central1`)
+## Google Cloud: low-cost sandbox (project `careplix-labs`, region `us-central1`)
+
+Everything runs in careplix-labs: serving, training and evaluation. There are no GPUs, every service scales to
+zero and is capped at one instance, and there is no new always-on resource. Postgres uses the existing
+`careplix-voice-labs` Cloud SQL instance, with RadAI's own `radai` and `radai_orthanc` databases capped at about 5
+connections. A $50/month budget alert is set on the project.
 
 ```bash
-gcloud auth login
-printf %s "hf_..." | gcloud secrets create hf-token --data-file=- --project careplix-labs
-deploy/gcp/deploy.sh all           # or: foundation | weights | build | deploy
+gcloud auth login && gcloud auth application-default login
+printf %s "hf_..." | gcloud secrets create hf-token --data-file=- --project careplix-labs   # gated Google models
+deploy/gcp/deploy.sh all     # foundation | weights | build | deploy | data | job
+gcloud run jobs execute radai-train --region us-central1 --project careplix-labs   # train + evaluate in the cloud
 ```
 
-| Service | Runs on | Role |
+| Resource | Size | Role |
 |---|---|---|
-| `radai-web` | Cloud Run, IAP (Google sign-in) | Next.js UI; proxies the API and Orthanc/OHIF |
-| `radai-api` | Cloud Run + NVIDIA L4 | CarePlix Engine, backbones, TB heads; Gemini via Vertex AI |
-| `radai-medgemma` | Cloud Run + NVIDIA RTX PRO 6000 | vLLM serving MedGemma 2 26B-A4B (bf16) |
-| `radai-orthanc` | Cloud Run | Orthanc PACS + OHIF + DICOMweb, files in Cloud SQL |
-| `radai-pg` | Cloud SQL PostgreSQL 16 | RadAI tables, audit log, Orthanc index |
-| `gs://careplix-labs-radai-models` | Cloud Storage | gated weights, mounted read-only |
+| `radai-web` | Cloud Run, 1 vCPU | Next.js UI behind IAP (careplix.com Google sign-in); proxies the API and Orthanc/OHIF |
+| `radai-api` | Cloud Run, 4 vCPU, CPU only | CarePlix Engine: RAD-DINO TB head (primary for non-commercial testing), MedSigLIP, TorchXRayVision, Gemini 3.8 Flash via Vertex AI (US endpoint) |
+| `radai-medgemma` | Cloud Run, 8 vCPU / 32 GiB, CPU only | llama.cpp router: MedGemma 2 E4B drafts reports; MedGemma 2 26B and 1.5 load on demand in the Model panel |
+| `radai-orthanc` | Cloud Run, 1 vCPU | Orthanc PACS + OHIF + DICOMweb; DICOM files in Postgres (one index connection) |
+| `radai-train` | Cloud Run Job, 8 vCPU | Features → TB heads → evaluation; writes `artifacts/` and the MLflow store to the bucket |
+| `gs://careplix-labs-radai-models` | ~33 GB | `plain/` MedSigLIP + RAD-DINO, `medgemma/` GGUFs, `data/` NIH images (private), `artifacts/` TB heads + accuracy.json, `mlflow/` |
 
-Only `radai-web` is reachable from the internet, behind IAP. Everything else is private, and services call each
-other with Google ID tokens.
+The API reads TB heads and the accuracy report from the bucket, so a training run updates the demo without
+rebuilding an image. You pay only while a study is processed or a job runs. After idle, the first study takes a
+few minutes while instances start and load models, and MedGemma takes about a minute per report on CPU.
+MedGemma 26B loads from the bucket too slowly on CPU to draft every report; put `radai-medgemma` on an L4 GPU
+for that.
+
+Only `radai-web` is reachable from the internet. Everything else is private, and services call each other with
+Google ID tokens. The engine runs in **non-commercial testing** mode: the best performance-validated model
+decides (today the RAD-DINO TB head), licence status is shown on every result, and HAI-DEF conditions are
+enforced (decision support only, priority is a suggestion, reports are drafts until a named clinician signs them).
 
 ## Repository layout
 
@@ -128,7 +146,7 @@ deploy/gcp/     Cloud Run / Cloud SQL / Cloud Build deployment
 ## Stack
 
 OHIF and Orthanc (PACS and viewer) · PyTorch, Hugging Face Transformers, TorchXRayVision · llama.cpp (local) and
-vLLM (GPU) for MedGemma · Google Gemini (Vertex AI) · FastAPI · PostgreSQL · Next.js · MLflow · Google Cloud Run.
+vLLM (GPU) for MedGemma · Google Gemini 3.8 Flash (Vertex AI, US endpoint) · FastAPI · PostgreSQL · Next.js · MLflow · Google Cloud Run.
 
 Planned: Cornerstone3D in the in-app viewer; MONAI for fine-tuning image models (not needed for the current linear
 probes); MedRAX-style tool interfaces where they don't bring in non-commercial models.

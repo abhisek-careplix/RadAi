@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Bar, EngineBadge, Priority, Section } from "@/components/ui";
-import { api, type Json, type Study } from "@/lib/api";
+import { api, type Json, type Measured, type Study } from "@/lib/api";
 
 const ENGINE_NAMES: Record<string, string> = {
   medsiglip: "MedSigLIP", "rad-dino": "RAD-DINO", torchxrayvision: "TorchXRayVision",
@@ -12,7 +12,7 @@ const ENGINE_NAMES: Record<string, string> = {
   "medgemma-2-26b": "MedGemma 2 26B", "medgemma-2-e4b": "MedGemma 2 E4B", gemini: "Gemini (independent reader)",
 };
 
-type Tab = "summary" | "findings" | "report" | "engines";
+type Tab = "summary" | "panel" | "findings" | "report" | "engines";
 
 export default function StudyView() {
   const { id } = useParams<{ id: string }>();
@@ -34,14 +34,15 @@ export default function StudyView() {
   }, [id]);
 
   const status = study?.analysis?.status;
+  const panelBusy = Object.values(study?.analysis?.result?.panel || {}).some((p) => p.status === "running");
   useEffect(() => {
     load();
   }, [load]);
   useEffect(() => {
-    if (status !== "queued" && status !== "running") return;
+    if (status !== "queued" && status !== "running" && !panelBusy) return;
     const t = setInterval(load, 2000);
     return () => clearInterval(t);
-  }, [status, load]);
+  }, [status, panelBusy, load]);
 
   if (err) return <div className="rounded-2xl bg-red-soft p-4 text-red">{err}</div>;
   if (!study) return <div className="p-10 text-center text-ink-3">Loading study…</div>;
@@ -153,13 +154,13 @@ export default function StudyView() {
         {/* Insight panel */}
         <div className="card flex min-h-[600px] flex-col">
           <div className="flex gap-1 border-b border-line p-2">
-            {(["summary", "findings", "report", "engines"] as Tab[]).map((t) => (
+            {(["summary", "panel", "findings", "report", "engines"] as Tab[]).map((t) => (
               <button
                 key={t}
                 onClick={() => setTab(t)}
                 className={`flex-1 rounded-full px-3 py-1.5 text-[13px] font-medium capitalize ${tab === t ? "bg-ink text-card" : "text-ink-2 hover:bg-line"}`}
               >
-                {t}
+                {t === "panel" ? "Models" : t}
               </button>
             ))}
           </div>
@@ -173,6 +174,8 @@ export default function StudyView() {
               <div className="rounded-2xl bg-red-soft p-4 text-sm text-red">Analysis failed: {a.error}</div>
             ) : tab === "summary" ? (
               <Summary study={study} />
+            ) : tab === "panel" ? (
+              <ModelPanel study={study} reload={load} />
             ) : tab === "findings" ? (
               <Findings study={study} />
             ) : tab === "report" ? (
@@ -246,12 +249,13 @@ function Summary({ study }: { study: Study }) {
   };
   return (
     <div>
-      <Section title="Triage" aside={`Engine ${r.engine_version} · ${r.mode} mode`}>
+      <Section title="Suggested priority" aside={`Engine ${r.engine_version} · ${r.mode} mode`}>
         <div className={`rounded-2xl p-4 ${r.triage.priority === "review first" ? "bg-red-soft" : r.triage.priority === "routine" ? "bg-green-soft" : "bg-orange-soft"}`}>
           <div className="text-[17px] font-semibold capitalize">{r.triage.priority}</div>
           <ul className="mt-1 space-y-0.5 text-sm text-ink-2">
             {r.triage.reasons.length ? r.triage.reasons.map((x) => <li key={x}>{x}</li>) : <li>No validated signal raised priority.</li>}
           </ul>
+          <div className="mt-2 text-xs text-ink-3">Decision support only. The reading clinician decides; nothing is acted on automatically.</div>
         </div>
       </Section>
 
@@ -389,6 +393,102 @@ function Engines({ study }: { study: Study }) {
           {r.pacs_writeback === true ? "Evidence map stored in Orthanc as a research series (visible in OHIF)." : `Write-back: ${r.pacs_writeback ?? "off"}`}
         </p>
       </Section>
+    </div>
+  );
+}
+
+function MeasuredCell({ m }: { m?: Measured }) {
+  if (!m || m.auc == null) return <span className="text-ink-3">Not yet measured</span>;
+  return (
+    <span className="tabular-nums">
+      AUC {m.auc.toFixed(2)}
+      {m.auc_ci ? <span className="text-ink-3"> ({m.auc_ci[0].toFixed(2)}–{m.auc_ci[1].toFixed(2)})</span> : null}
+      {m.sensitivity != null && m.specificity != null ? (
+        <span className="text-ink-3"> · sens {(m.sensitivity * 100).toFixed(0)}% / spec {(m.specificity * 100).toFixed(0)}%</span>
+      ) : null}
+      {m.coverage && m.coverage !== `${m.n}/${m.n}` ? <span className="text-ink-3"> · {m.coverage} images</span> : null}
+    </span>
+  );
+}
+
+function Row({ name, role, opinion, measured, action }: { name: string; role: string; opinion: React.ReactNode; measured?: Measured; action?: React.ReactNode }) {
+  const tone = role === "decides" ? "bg-green-soft text-green" : role === "escalates" ? "bg-accent-soft text-accent" : "bg-line text-ink-2";
+  return (
+    <li className="py-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-medium">{name}</span>
+        <span className={`pill ${tone}`}>{role}</span>
+      </div>
+      <div className="mt-1 text-sm">{opinion}</div>
+      <div className="mt-1 text-xs">On our test set: <MeasuredCell m={measured} /></div>
+      {action}
+    </li>
+  );
+}
+
+function ModelPanel({ study, reload }: { study: Study; reload: () => void }) {
+  const r = study.analysis!.result!;
+  const [info, setInfo] = useState<{ readers: { id: string; name: string; measured: Measured }[]; measured: Record<string, Measured> } | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => { api.panel().then(setInfo).catch((e) => setErr(e.message)); }, []);
+  const tbKey = (m?: string) => (m ? m.replace("tb-head-", "tb_head_") : undefined);
+  const zs = r.observations.find((o) => o.model === "medsiglip" && o.name.startsWith("Upper-lobe"));
+  const lung = r.observations.filter((o) => o.model === "torchxrayvision").reduce((a, o) => Math.max(a, o.score), 0);
+  async function run(reader: string) {
+    setErr("");
+    try { await api.runPanel(study.id, reader); reload(); } catch (e) { setErr((e as Error).message); }
+  }
+  return (
+    <div>
+      <p className="text-xs text-ink-3">
+        Every pre-trained model&apos;s read of this image, next to how it scored on our 160 held-out X-rays. Only the TB model
+        marked &ldquo;decides&rdquo; sets the suggested priority; the independent reader can only raise it. The rest are shown for comparison.
+      </p>
+      {err && <div className="mt-3 rounded-xl bg-red-soft p-3 text-xs text-red">{err}</div>}
+      <ul className="mt-2 divide-y divide-line">
+        {r.tb && (
+          <Row name={r.tb.name || "TB model"} role="decides"
+            opinion={<>TB score {r.tb.score.toFixed(2)} vs threshold {r.tb.threshold.toFixed(2)} → <b className="capitalize">{r.tb.call}</b></>}
+            measured={info?.measured[tbKey(r.tb.model) || ""]} />
+        )}
+        {r.second_opinion && (
+          <Row name={`Gemini · ${r.second_opinion.model}`} role="escalates"
+            opinion={<>TB likelihood {r.second_opinion.tb_likelihood}/100 · {r.second_opinion.observed_findings.slice(0, 3).join(", ") || "no abnormality seen"}</>}
+            measured={info?.measured.gemini} />
+        )}
+        {r.tb_shadow?.map((t) => (
+          <Row key={t.model} name={t.name} role="research only"
+            opinion={<>TB score {t.score.toFixed(2)} vs {t.threshold.toFixed(2)} → {t.flag ? "positive" : "negative"}</>}
+            measured={info?.measured[tbKey(t.model) || ""]} />
+        ))}
+        {zs && (
+          <Row name="MedSigLIP zero-shot (TB pattern prompt)" role="research only"
+            opinion={<>Preference for &ldquo;upper-lobe opacity or cavitation&rdquo;: {zs.score.toFixed(2)}</>}
+            measured={info?.measured.medsiglip} />
+        )}
+        {lung > 0 && (
+          <Row name="TorchXRayVision (strongest lung finding)" role="research only"
+            opinion={<>Max lung-finding score {lung.toFixed(2)} (0.50 = its operating point)</>}
+            measured={info?.measured.xrv_abnormal} />
+        )}
+        {info?.readers.map((rd) => {
+          const p = r.panel?.[rd.id];
+          return (
+            <Row key={rd.id} name={rd.name} role="research only" measured={rd.measured}
+              opinion={
+                !p ? <span className="text-ink-3">Not asked yet</span>
+                : p.status === "running" ? <span className="text-accent">Reading… (CPU models can take a minute or two)</span>
+                : p.status === "failed" ? <span className="text-red">{p.detail}</span>
+                : <>TB likelihood {p.tb_likelihood}/100 · {p.key_finding} <span className="text-ink-3">({p.seconds}s)</span></>
+              }
+              action={
+                <button className="btn btn-quiet mt-2 !px-3 !py-1 text-xs" disabled={p?.status === "running"} onClick={() => run(rd.id)}>
+                  {p ? "Ask again" : `Ask ${rd.name}`}
+                </button>
+              } />
+          );
+        })}
+      </ul>
     </div>
   );
 }

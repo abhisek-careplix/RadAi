@@ -14,6 +14,7 @@ class Settings(BaseSettings):
 
     # Storage
     database_url: str = "postgresql+psycopg://radai:radai@127.0.0.1:5432/radai"
+    db_pool_size: int = 5  # small on Cloud SQL f1-micro, which is shared with other CarePlix services
     orthanc_url: str = "http://127.0.0.1:8042"
     orthanc_public_url: str = "http://127.0.0.1:3000/orthanc"  # browser path to Orthanc (via the web proxy)
     orthanc_auth: str = ""  # "google": private Cloud Run service, send an ID token
@@ -31,10 +32,13 @@ class Settings(BaseSettings):
     medgemma_api_key: str = ""
     medgemma_timeout_s: float = 240
     medgemma_auth: str = ""  # "google": private Cloud Run service, send an ID token
+    # Model panel: MedGemma variants (router model ids) that can be asked for an independent TB read on demand
+    medgemma_readers: str = "medgemma-2-e4b"
 
     # Gemini: API key locally, or Vertex AI (service account) on Google Cloud
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.8-flash"
+    gemini_location: str = "us"  # Vertex AI US multi-region endpoint: keeps requests in the US
     google_genai_use_vertexai: bool = False
     google_cloud_project: str = ""
     google_cloud_location: str = "us-central1"
@@ -43,7 +47,9 @@ class Settings(BaseSettings):
     xrv_weights: str = "densenet121-res224-all"
     medsiglip_id: str = "google/medsiglip-448"
     raddino_id: str = "microsoft/rad-dino"
-    tb_model_path: Path = RADAI_ROOT / "training" / "tb" / "artifacts" / "tb_head.joblib"
+    # Trained artifacts (TB heads) and the accuracy report; on Cloud Run these live in the models bucket
+    artifacts_dir: Path = RADAI_ROOT / "training" / "tb" / "artifacts"
+    accuracy_path: Path = RADAI_ROOT / "training" / "eval" / "accuracy.json"
 
     # CarePlix Engine. clinical: only models that pass licence + performance gates drive triage and reports.
     # research (sandbox default): best available model is used, and anything not gate-passing is labelled.
