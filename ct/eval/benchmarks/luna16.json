@@ -1,0 +1,517 @@
+{
+  "benchmark": "LUNA16 nodule detection (FROC, official LUNA16 rules)",
+  "module": "ct/app/chest.py (chest_ct) - detect_nodules()",
+  "generated": "2026-12-08",
+  "model": {
+    "id": "monai/lung_nodule_ct_detection",
+    "version": "0.6.8",
+    "source": "MONAI model zoo (https://github.com/Project-MONAI/model-zoo/tree/dev/models/lung_nodule_ct_detection)",
+    "licence": "Apache-2.0 (code + weights)",
+    "training_data": "LUNA16 fold 0 of the nnDetection 10-fold split: nodule-bearing scans of subsets 1-9 for training, of subset0 for validation/checkpoint selection"
+  },
+  "run_notes": [
+    "subset0: all 89 scans run (held out).",
+    "subset1: stopped after 18 of 89 scans to free CPU on the shared VM (coordinator call); those numbers are partial and seen-in-training."
+  ],
+  "dataset": {
+    "name": "LUNA16",
+    "source": "Zenodo 10.5281/zenodo.3723295",
+    "licence": "CC BY 4.0 (LIDC-IDRI CC BY 3.0)",
+    "subsets": [
+      0,
+      1
+    ],
+    "reference": "annotations.csv (nodules >= 3 mm accepted by >= 3 of 4 radiologists); annotations_excluded.csv ignored"
+  },
+  "gate": {
+    "split": "subset0",
+    "n_scans": 89,
+    "n_nodules": 112,
+    "external_cpm": 0.9196,
+    "external_cpm_ci95": [
+      0.8696,
+      0.9664
+    ],
+    "external_sensitivity_at_1fp": 0.9286,
+    "external_sensitivity_at_1fp_ci95": [
+      0.8571,
+      0.9817
+    ],
+    "sensitivity_at_2fp": 0.9554,
+    "sensitivity_at_4fp": 0.9732,
+    "operating_threshold_1fp": 0.5738,
+    "what_external_means": "held out from the bundle's training (LUNA16 subset0), not a different site: same LIDC-IDRI source, and its nodule scans were the bundle's validation set for checkpoint selection"
+  },
+  "results": {
+    "subset0": {
+      "n_scans": 89,
+      "n_nodules": 112,
+      "detected_any_score": 112,
+      "fp_rates": [
+        0.125,
+        0.25,
+        0.5,
+        1,
+        2,
+        4,
+        8
+      ],
+      "sensitivity": [
+        0.8214,
+        0.8661,
+        0.8929,
+        0.9286,
+        0.9554,
+        0.9732,
+        1.0
+      ],
+      "sensitivity_ci95": [
+        [
+          0.7317,
+          0.9204
+        ],
+        [
+          0.7822,
+          0.9381
+        ],
+        [
+          0.8158,
+          0.9558
+        ],
+        [
+          0.8571,
+          0.9817
+        ],
+        [
+          0.8981,
+          1.0
+        ],
+        [
+          0.9478,
+          1.0
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "cpm": 0.9196,
+      "cpm_ci95": [
+        0.8696,
+        0.9664
+      ],
+      "score_threshold_at": {
+        "1_fp_per_scan": {
+          "threshold": 0.5738,
+          "sensitivity": 0.9286,
+          "fp_per_scan": 1.0
+        },
+        "4_fp_per_scan": {
+          "threshold": 0.0612,
+          "sensitivity": 0.9732,
+          "fp_per_scan": 3.978
+        }
+      },
+      "note": "0/89 scans in the bundle's training set, 67 in its validation set"
+    },
+    "subset1": {
+      "n_scans": 18,
+      "n_nodules": 24,
+      "detected_any_score": 23,
+      "fp_rates": [
+        0.125,
+        0.25,
+        0.5,
+        1,
+        2,
+        4,
+        8
+      ],
+      "sensitivity": [
+        0.9583,
+        0.9583,
+        0.9583,
+        0.9583,
+        0.9583,
+        0.9583,
+        0.9583
+      ],
+      "sensitivity_ci95": [
+        [
+          0.8518,
+          1.0
+        ],
+        [
+          0.8518,
+          1.0
+        ],
+        [
+          0.8518,
+          1.0
+        ],
+        [
+          0.8518,
+          1.0
+        ],
+        [
+          0.8518,
+          1.0
+        ],
+        [
+          0.8518,
+          1.0
+        ],
+        [
+          0.8518,
+          1.0
+        ]
+      ],
+      "cpm": 0.9583,
+      "cpm_ci95": [
+        0.8518,
+        1.0
+      ],
+      "score_threshold_at": {
+        "1_fp_per_scan": {
+          "threshold": 0.2893,
+          "sensitivity": 0.9583,
+          "fp_per_scan": 1.0
+        },
+        "4_fp_per_scan": {
+          "threshold": 0.0209,
+          "sensitivity": 0.9583,
+          "fp_per_scan": 4.0
+        }
+      },
+      "note": "16/18 scans in the bundle's training set, 0 in its validation set"
+    },
+    "all": {
+      "n_scans": 107,
+      "n_nodules": 136,
+      "detected_any_score": 135,
+      "fp_rates": [
+        0.125,
+        0.25,
+        0.5,
+        1,
+        2,
+        4,
+        8
+      ],
+      "sensitivity": [
+        0.8529,
+        0.8824,
+        0.9044,
+        0.9338,
+        0.9559,
+        0.9779,
+        0.9926
+      ],
+      "sensitivity_ci95": [
+        [
+          0.7806,
+          0.9274
+        ],
+        [
+          0.8146,
+          0.944
+        ],
+        [
+          0.837,
+          0.9594
+        ],
+        [
+          0.8846,
+          0.9787
+        ],
+        [
+          0.9122,
+          0.9926
+        ],
+        [
+          0.9458,
+          1.0
+        ],
+        [
+          0.9764,
+          1.0
+        ]
+      ],
+      "cpm": 0.9286,
+      "cpm_ci95": [
+        0.8857,
+        0.9669
+      ],
+      "score_threshold_at": {
+        "1_fp_per_scan": {
+          "threshold": 0.537,
+          "sensitivity": 0.9338,
+          "fp_per_scan": 1.0
+        },
+        "4_fp_per_scan": {
+          "threshold": 0.0522,
+          "sensitivity": 0.9779,
+          "fp_per_scan": 3.991
+        }
+      },
+      "note": "pooled; includes training-set scans, optimistic"
+    }
+  },
+  "headline": {
+    "split": "subset0",
+    "why": "held out from the bundle's training (nodule scans were its validation set, so slightly optimistic for checkpoint selection)",
+    "cpm": 0.9196,
+    "cpm_ci95": [
+      0.8696,
+      0.9664
+    ]
+  },
+  "operating_point": {
+    "chosen_on": "subset0",
+    "score_threshold_1fp": 0.5738,
+    "score_threshold_4fp": 0.0612,
+    "sensitivity_by_lung_rads_size_band_at_1fp": {
+      "<6 mm": {
+        "nodules": 40,
+        "sensitivity_at_threshold": 0.85
+      },
+      "6-<8 mm": {
+        "nodules": 31,
+        "sensitivity_at_threshold": 1.0
+      },
+      "8-<15 mm": {
+        "nodules": 32,
+        "sensitivity_at_threshold": 0.9375
+      },
+      ">=15 mm": {
+        "nodules": 9,
+        "sensitivity_at_threshold": 1.0
+      }
+    },
+    "diameter_estimate_vs_luna16": {
+      "n_matched": 112,
+      "mean_bias_mm": -0.01,
+      "mae_mm": 0.45,
+      "loa_mm": [
+        -1.39,
+        1.36
+      ],
+      "pearson_r": 0.988,
+      "size_category_agreement": 0.946
+    }
+  },
+  "scan_level_nodule_present": {
+    "subset0": {
+      "n_scans": 89,
+      "with_nodules": 67,
+      "without": 22,
+      "auroc": 0.8548,
+      "auroc_ci95": [
+        0.734,
+        0.964
+      ],
+      "at_threshold": 0.5738,
+      "sensitivity": 1.0,
+      "specificity": 0.2727,
+      "note": "LUNA16 'without' scans can still hold excluded findings (< 3 mm or < 3 readers)"
+    },
+    "subset1": {
+      "n_scans": 18,
+      "with_nodules": 16,
+      "without": 2,
+      "auroc": 1.0,
+      "auroc_ci95": [
+        1.0,
+        1.0
+      ],
+      "at_threshold": 0.5738,
+      "sensitivity": 1.0,
+      "specificity": 0.5,
+      "note": "LUNA16 'without' scans can still hold excluded findings (< 3 mm or < 3 readers)"
+    },
+    "all": {
+      "n_scans": 107,
+      "with_nodules": 83,
+      "without": 24,
+      "auroc": 0.8695,
+      "auroc_ci95": [
+        0.7484,
+        0.9656
+      ],
+      "at_threshold": 0.5738,
+      "sensitivity": 1.0,
+      "specificity": 0.2917,
+      "note": "LUNA16 'without' scans can still hold excluded findings (< 3 mm or < 3 readers)"
+    }
+  },
+  "timing_cpu": {
+    "threads": "torch 6 threads, 16-vCPU VM shared with other jobs",
+    "seconds_per_scan_mean": 243.9,
+    "seconds_per_scan_median": 179.5,
+    "seconds_per_scan_p90": 463.3,
+    "peak_rss_gb": 20.9,
+    "n_scans": 89,
+    "note": "nodule detector only; VM shared with other jobs, so times are upper-bound-ish"
+  },
+  "lung_mask_vs_luna16_masks": {
+    "reference": "LUNA16 seg-lungs masks (labels 3+4 = lungs; trachea label 5 excluded)",
+    "n_scans": 8,
+    "source_scans": "first N scans of subset0",
+    "totalseg": {
+      "dice_mean": 0.9697,
+      "dice_min": 0.9564,
+      "laa950_abs_diff_pct_points_mean": 0.283,
+      "laa950_abs_diff_pct_points_max": 1.382,
+      "seconds_mean": 63.8
+    },
+    "threshold": {
+      "dice_mean": 0.9803,
+      "dice_min": 0.9622,
+      "laa950_abs_diff_pct_points_mean": 0.37,
+      "laa950_abs_diff_pct_points_max": 0.738,
+      "seconds_mean": 16.7
+    },
+    "laa950_ref_range_pct": [
+      0.19,
+      22.88
+    ]
+  },
+  "crop_vs_full_volume": {
+    "what": "lung-bbox crop (+20 mm) vs the bundle's full-volume sliding window",
+    "n_scans": 1,
+    "note": "small sample (CPU budget); on these scans the full volume also fit in one network pass, so the crop vs the bundle's multi-window sliding inference on large scans is not measured here",
+    "detections_score_ge_0.1_matched": "4/4 (full) vs 4 (crop)",
+    "max_abs_score_diff": 0.0369,
+    "n_luna16_nodules": 2,
+    "luna16_nodules_max_abs_score_diff": 0.0049,
+    "seconds": [
+      {
+        "crop": 132.9,
+        "full": 303.7
+      }
+    ],
+    "bundle_itk_loader_vs_module_full": [
+      {
+        "n_full": 7,
+        "n_crop": 7,
+        "matched_within_3mm": 7,
+        "max_abs_score_diff": 0.0,
+        "mean_abs_score_diff": 0.0
+      }
+    ]
+  },
+  "end_to_end_sanity": {
+    "n_series": 3,
+    "series": [
+      "2,OPA,GE,HSQX,STANDARD,370,2.5,120,56,0. | 134 slices x 2.5 mm | kernel STANDARD",
+      "n/a | 121 slices x 2.5 mm | kernel BONE",
+      "1,OPA,SE,VZOOM,B50f,340,2,120,70,40,na | 148 slices x 2.0 mm | kernel B50f"
+    ],
+    "model_states": {
+      "lung-mask": [
+        "completed"
+      ],
+      "monai/lung_nodule_ct_detection": [
+        "completed"
+      ],
+      "sybil": [
+        "completed"
+      ],
+      "ai-cac": [
+        "completed"
+      ],
+      "emphysema-laa950": [
+        "completed"
+      ]
+    },
+    "seconds_per_series_mean": {
+      "lung-mask": 62.0,
+      "monai/lung_nodule_ct_detection": 455.5,
+      "sybil": 410.4,
+      "ai-cac": 562.3,
+      "emphysema-laa950": 2.1
+    },
+    "seconds_total_mean": 1492.3,
+    "peak_rss_gb": 13.6,
+    "checks_passed": {
+      "sybil_monotone_1_to_6y": 3,
+      "sybil_in_0_100": 3,
+      "cac_nonnegative_int": 3,
+      "lung_volume_plausible_2_to_9_l": 3
+    },
+    "sybil_6y_risk_pct_range": [
+      2.17,
+      16.5
+    ],
+    "cac_categories": [
+      "0 (no CAC)",
+      "1-99 (mild)",
+      ">=400 (severe)"
+    ],
+    "laa950_pct_range": [
+      3.61,
+      11.64
+    ],
+    "lung_volume_ml_range": [
+      4282.0,
+      7596.0
+    ],
+    "sybil_dependency_regression": {
+      "what": "Sybil authors' demo scan + expected scores (tests/regression_test.py) under this requirements set",
+      "years_matching_rel_1e-6": "5/6",
+      "max_abs_diff": 0.006689,
+      "years_differing": [
+        2
+      ],
+      "calibrated_change_for_raw_pm_1e-3": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "interpretation": "years 1 and 3-6 match to 1e-6; year 2 differs. Our raw year-2 score sits on a flat segment of the year-2 isotonic calibrator (raw +-1e-3 changes no calibrated value), and torch-version numeric drift is ~1e-6, so the gap most likely comes from the calibrator file (release v1.5.0) differing from the one the test values were made with, not from the dependency upgrade. Not proven."
+    },
+    "timing_note": "3 torch threads on a 16-vCPU VM at load ~45 (other jobs); expect several times faster alone",
+    "note_cac": "AI-CAC here scored every slab (before the heart-range change)"
+  },
+  "ai_cac_heart_range_check": {
+    "what": "AI-CAC on the TotalSegmentator heart slice range (-10/+15 mm) vs every slab of the series",
+    "n_series": 3,
+    "agatston_identical": "3/3",
+    "slab_fraction_scored": [
+      0.51,
+      0.55
+    ],
+    "seconds_whole_vs_heart": [
+      [
+        300.9,
+        159.3
+      ]
+    ],
+    "totalseg_lobes_plus_heart_seconds_mean": 21.9,
+    "note": "whole-series Agatston for series without a timed whole run comes from the end-to-end sanity run; 6 torch threads, VM load ~5-9"
+  },
+  "qure_published": {
+    "qCT Lung v1.0": {
+      "source": "FDA 510(k) K261517 summary (cleared 2026-09-14), https://www.accessdata.fda.gov/cdrh_docs/pdf26/K261517.pdf",
+      "standalone": "670 LDCT screening scans (462 with >= 1 nodule, 208 without), reference by 3 ABR thoracic radiologists: scan-level AUROC 0.912 (95% CI 0.892-0.933); average-diameter bias -0.36 mm (LoA -3.48 to 2.77 mm); calcification AUROC 0.959, spiculation 0.851, texture macro 0.934",
+      "mrmc": "300 cases, 16 readers: detection wAFROC 0.655 unaided -> 0.763 aided",
+      "comparable_to_luna16_cpm": false,
+      "note": "No lesion-level FROC / sensitivity-at-FP-per-scan or LUNA16 result is published; Qure's marketing claim (~95% sensitivity, <1 FP/scan) is not in the 510(k) summary and is not peer reviewed."
+    },
+    "qCT CAC": {
+      "source": "FDA 510(k) K262558 (announced 2026-11-30)",
+      "note": "510(k) summary PDF not available at the time of writing; no performance numbers found."
+    }
+  },
+  "caveats": [
+    "Headline numbers are subset0, the only LUNA16 subset held out from the bundle's training; its nodule scans were the bundle's validation set (checkpoint selection), so even these are mildly optimistic.",
+    "subset1 nodule scans were in the bundle's training set: subset1 and pooled numbers are optimistic (seen data).",
+    "LUNA16 is LIDC-IDRI (mixed diagnostic and screening CT, 2000s scanners, mostly <= 2.5 mm slices); performance on other populations, low-dose protocols or thick slices is not measured here.",
+    "CPU timing on a shared 16-vCPU VM with torch limited to 6 threads.",
+    "The size band is a Lung-RADS-style diameter band only, not a Lung-RADS category.",
+    "Research prototype; not a medical device."
+  ]
+}

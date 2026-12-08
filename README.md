@@ -1,6 +1,11 @@
 # CarePlix RadAI
 
-Chest X-ray triage workspace built around the **CarePlix Engine**: a model-orchestration layer that, for each
+> Working name. "RadAI" collides with Rad AI Inc. (US radiology reporting); see `docs/PRODUCT.md` for the
+> product definition (working name CarePlix Lung) and why it is built the way it is.
+
+TB screening from the doorstep to the signed report: **Screen** (phone: symptoms, risk groups, five coughs scored
+by Google HeAR; spoken answers in any language filled in by Gemini) → **Read** (chest X-ray) → **Review**
+(clinician) → **Track** (programme). Chest X-ray triage workspace built around the **CarePlix Engine**: a model-orchestration layer that, for each
 task, uses only the best model that has passed **both** a licensing gate and a performance gate, and runs every
 other model in shadow for evaluation.
 
@@ -44,14 +49,48 @@ Same 160 held-out NIH images (79 TB) for every engine. "New hospital" = trained 
 | Gemini 3.8 Flash, independent read | 0.794 (0.726–0.850) | 41.8% / 98.8% at 50/100 | – | – | escalation only |
 | TorchXRayVision, max lung finding | 0.722 | 86.1% / 25.9% | – | – | not a TB screener |
 | MedSigLIP zero-shot (TB prompt) | 0.474 | – | – | – | useless without a trained head |
+| MedGemma 2 26B-A4B (4-bit, L4 GPU), TB question | 0.513 (0.500–0.532) | 0% / 100% | – | – | missed all 79 TB cases |
 | MedGemma 2 E4B (4-bit), TB question | 0.500 | 0% / 100% | – | – | answered "no TB" for all 160 |
+| MedGemma 1.5 4B (4-bit), TB question | 0.500 | 0% / 100% | – | – | answered "no TB" for all 160 |
 | Rule: RAD-DINO head OR Gemini ≥ 60 | – | 94.9% / 86.4% | – | – | current engine behaviour |
 | Rule: MedSigLIP head OR Gemini ≥ 60 | – | 91.1% / 92.6% | – | – | if MedSigLIP becomes primary |
 
 † The high-sensitivity point was declared after these heads' first results were seen (post-hoc); it is
 pre-specified for the MedSigLIP head. WHO TPP for a TB triage test: minimal ≥90% sensitivity with ≥70% specificity.
-MedGemma 2 26B and 1.5 are pending (CPU-only until Cloud Run GPU quota is granted). Details, ROC curves and CIs
-are on the app's **Accuracy** page (`training/eval/accuracy.json`).
+No MedGemma variant can screen for TB, so MedGemma only drafts reports from findings the gated TB head verified.
+Details, ROC curves and CIs are on the app's **Accuracy** page (`training/eval/accuracy.json`).
+
+### Screen step (phone)
+
+| Part | How it decides | Status |
+|---|---|---|
+| WHO four-symptom screen + risk groups | Published rules (WHO 2021 screening guideline; NTEP vulnerable groups) | Live |
+| Spoken answers → form | Gemini 3.8 Flash fills the form from the person's own words; the health worker confirms | Live |
+| Cough quality gate | Counts coughs, checks noise and clipping; asks for a retake | Live |
+| Cough TB score | Google HeAR embeddings + CarePlix cough heads trained on CODA TB DREAM | Waiting for HeAR and CODA access; research only until it passes its gate, then escalate-only |
+
+### Modules beyond TB: matched against Qure.ai where Qure published numbers
+
+Every module runs through the same engine: registry gates, escalate-only decisions, MedGemma drafts from verified
+findings only (text-only, with a post-check that also flags any sentence about anatomy outside the exam), and a
+Track follow-up from published rules. Licences are recorded but do not block research testing.
+
+| Module (Qure product) | Models | Benchmark | CarePlix | Qure.ai, as published | Gate |
+|---|---|---|---|---|---|
+| Head CT bleed (qER) | ianpan/ct-head-hemorrhage-detection (MIT); TotalSegmentator bleed volume (optional) | CQ500, 488 scans, 3-reader majority | AUC **0.982** (0.973–0.990); held-out sens/spec **97.8% / 82.0%** | AUC 0.942 (0.919–0.965); 94.6% / 71.0% | **Passes** performance gate |
+| Chest X-ray findings (qXR) | X-Raydar (37 findings), TorchXRayVision | NIH CXR14 official test split, 6,000-image stratified subset | X-Raydar mean AUC 0.791 over 14 findings (external to it) | no CXR14 result published | Research only (gate 0.85) |
+| Chest CT nodules (qCT Lung) | MONAI lung nodule RetinaNet; also Sybil 1–6 y cancer risk, AI-CAC coronary calcium, LAA-950 emphysema | LUNA16 subset0, 89 scans / 112 nodules (held out from MONAI's training) | CPM **0.920** (0.870–0.966); sensitivity **92.9%** at 1 false positive per scan, 97.3% at 4; diameter error 0.45 mm | no LUNA16 or lesion-level result published (FDA K261517: scan-level AUROC 0.912 on its own 670 screening scans) | **Passes** performance gate |
+| Bone X-ray fractures (qMSK) | CarePlix fracture head on RAD-DINO; YOLOv8 boxes (paediatric wrist model) | FracAtlas held-out split, 817 images / 143 fractures | AUC 0.886 (0.852–0.916); 93% sensitivity at 51% specificity | no peer-reviewed or FDA figures; NICE HTG739 (2025): research only | Research only (specificity below 75%) |
+
+Head CT operating point: thresholds set on one third of CQ500 at ≥95% sensitivity and scored on the other two
+thirds (Qure chose theirs on all of CQ500). Intraventricular sensitivity is 78% (thresholds from 10 development
+cases). Not yet covered: skull fracture, midline shift and mass effect (qER detects them). Chest CT on CPU took
+about 25 minutes cold per scan (lung mask, nodules, the Sybil ensemble and AI-CAC); AI-CAC now scores only the
+heart's slices (same Agatston, about half the time). CT results arrive asynchronously, and the CT service streams a
+keep-alive while it works so long requests are not dropped. Large studies upload in parts (Cloud Run caps a request
+at 32 MB) and the CT service pulls the series from the PACS itself. The fracture head is a linear probe on frozen RAD-DINO features; fine-tuning on fracture data
+(GPU) is the next step to reach the specificity gate. Details, per-finding
+tables and caveats: the app's **Accuracy** page and `ct/eval/benchmarks/`, `training/eval/benchmarks/`.
 
 ## Licences (checked 2026-12-08 from primary sources; awaiting CarePlix legal sign-off)
 
@@ -116,16 +155,17 @@ gcloud run jobs execute radai-train --region us-central1 --project careplix-labs
 |---|---|---|
 | `radai-web` | Cloud Run, 1 vCPU | Next.js UI behind IAP (careplix.com Google sign-in); proxies the API and Orthanc/OHIF |
 | `radai-api` | Cloud Run, 4 vCPU, CPU only | CarePlix Engine: RAD-DINO TB head (primary for non-commercial testing), MedSigLIP, TorchXRayVision, Gemini 3.8 Flash via Vertex AI (US endpoint) |
-| `radai-medgemma` | Cloud Run, 8 vCPU / 32 GiB, CPU only | llama.cpp router: MedGemma 2 E4B drafts reports; MedGemma 2 26B and 1.5 load on demand in the Model panel |
+| `radai-medgemma` | Cloud Run, 8 vCPU / 32 GiB, CPU only | llama.cpp router: fallback when the GPU service is absent |
+| `radai-medgemma-gpu` | Cloud Run, NVIDIA L4, careplix-woundos europe-west1 | MedGemma 2 26B drafts reports (~5 s warm); shared with WoundOS via `deploy/gcp/gpu_switch.sh` |
 | `radai-orthanc` | Cloud Run, 1 vCPU | Orthanc PACS + OHIF + DICOMweb; DICOM files in Postgres (one index connection) |
+| `radai-ct` | Cloud Run, 8 vCPU / 32 GiB, CPU only | Head CT (ICH) and chest CT (nodules, Sybil, AI-CAC, emphysema) models; called by the API with an ID token |
 | `radai-train` | Cloud Run Job, 8 vCPU | Features → TB heads → evaluation; writes `artifacts/` and the MLflow store to the bucket |
 | `gs://careplix-labs-radai-models` | ~33 GB | `plain/` MedSigLIP + RAD-DINO, `medgemma/` GGUFs, `data/` NIH images (private), `artifacts/` TB heads + accuracy.json, `mlflow/` |
 
 The API reads TB heads and the accuracy report from the bucket, so a training run updates the demo without
 rebuilding an image. You pay only while a study is processed or a job runs. After idle, the first study takes a
-few minutes while instances start and load models, and MedGemma takes about a minute per report on CPU.
-MedGemma 26B loads from the bucket too slowly on CPU to draft every report; put `radai-medgemma` on an L4 GPU
-for that.
+few minutes while instances start and load models. On the L4 GPU MedGemma 26B drafts a report in about 5 s once
+warm (about 5 minutes cold). Report drafting runs in europe-west1, where the only L4 quota is.
 
 Only `radai-web` is reachable from the internet. Everything else is private, and services call each other with
 Google ID tokens. The engine runs in **non-commercial testing** mode: the best performance-validated model
@@ -135,7 +175,8 @@ enforced (decision support only, priority is a suggestion, reports are drafts un
 ## Repository layout
 
 ```
-api/            FastAPI service: app/engine (registry, gates, router, decisions), app/models (adapters)
+api/            FastAPI service: app/engine (registry, gates, router, decisions, multi-module, Track), app/models
+ct/             CT service: app/head.py (head CT bleeds), app/chest.py (nodules, risk, calcium, emphysema), eval/
 registry/       models.yaml: tasks, gates, model and dataset licences
 training/       tb/ (download, features, train), eval/ (head-to-head evaluation), metrics, MLflow tracking
 web/            Next.js app: worklist, study viewer, report editor, model registry, accuracy

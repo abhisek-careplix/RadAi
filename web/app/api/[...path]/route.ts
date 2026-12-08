@@ -1,6 +1,7 @@
 // Same-origin proxy to the RadAI API, read at request time (API_URL), so one build runs locally and on
 // Cloud Run. On Cloud Run the API is private: we attach a Google-signed ID token for the API's URL.
 import type { NextRequest } from "next/server";
+import { signedInEmail } from "../me/route";
 
 const API_URL = () => (process.env.API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 
@@ -30,6 +31,9 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }
   }
   const token = await idToken(base);
   if (token) headers.set("authorization", `Bearer ${token}`);
+  // Who is acting: taken only from IAP's header (clients cannot set it through IAP), never from the browser.
+  const user = signedInEmail(req);
+  if (user) headers.set("x-careplix-user", user);
   const init: RequestInit & { duplex?: string } = { method: req.method, headers, cache: "no-store" };
   if (req.method !== "GET" && req.method !== "HEAD") {
     init.body = req.body;

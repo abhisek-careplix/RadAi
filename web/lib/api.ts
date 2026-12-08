@@ -29,7 +29,19 @@ export type SecondOpinion = {
 export type Measured = { auc?: number; auc_ci?: [number, number]; n?: number; sensitivity?: number; specificity?: number; threshold?: number; coverage?: string } | null;
 export type PanelRead = { status: string; name: string; tb_likelihood?: number; abnormal?: boolean; key_finding?: string; seconds?: number; detail?: string; measured?: Measured };
 
+export type ModuleFinding = {
+  name: string; score: number; threshold: number; flag: boolean; model?: string; version?: string; validated?: boolean;
+  detail?: string; location?: string; diameter_mm?: number; volume_ml?: number; task?: string; urgency?: string;
+  gates?: { validated: boolean; performance_gate: boolean; licence_gate: boolean; reasons: string[]; name?: string };
+};
+
 export type Result = {
+  module?: string;
+  findings?: ModuleFinding[];
+  measurements?: Record<string, { value: number; unit?: string; model?: string; detail?: string }>;
+  notes?: string[];
+  evidence?: { slice: number; kind: string; label: string }[];
+  series?: Json;
   mode: string; engine_version: string; validated_for_clinical_use: boolean;
   quality: { status: string; reason: string; projection?: string; image_quality?: string };
   second_opinion: SecondOpinion | null;
@@ -40,6 +52,7 @@ export type Result = {
   regions: Region[];
   heatmap_source?: string;
   observations: Score[];
+  xraydar_urgency?: string;
   verified: Json;
   report_parts: { findings: string; impression: string; patient_summary: string; model: string } | null;
   unsupported: { sentence: string; concept: string }[];
@@ -66,6 +79,8 @@ export type Study = {
   label: string;
   modality: string;
   source: string;
+  module?: string;
+  flagged?: string[];
   created_at: string;
   study_instance_uid: string;
   ohif_url: string;
@@ -75,6 +90,58 @@ export type Study = {
   report_status: string | null;
   analysis?: Analysis | null;
   report?: { text: string; status: string; reviewer: string; updated_at: string } | null;
+  screening?: Screening | null;
+};
+
+export type Intake = {
+  age: number | null; sex: string; consent: boolean;
+  symptoms: Record<string, boolean | number | null>;
+  risks: Record<string, boolean>;
+};
+
+export type CoughModel = {
+  name: string; status?: string; score?: number; threshold?: number; flag?: boolean; state?: string; detail?: string;
+  performance_gate?: boolean; licence_gate?: boolean; version?: string;
+};
+
+export type Cough = {
+  quality: { duration_s: number; coughs: number; snr_db: number; ok: boolean; reasons: string[] };
+  embedding: { state: string; detail?: string; coughs?: number; seconds?: number; model?: string } | null;
+  models: Record<string, CoughModel>;
+  primary?: string | null;
+  counts_in_decision?: boolean;
+  gate_reasons?: string[];
+  audio_sha256: string;
+};
+
+export type ScreenResult = {
+  decision: "xray" | "no_xray"; headline: string; reasons: string[]; advice: string;
+  priority: string | null; cough_flag: boolean | null; notes: string[];
+  symptoms_present: string[]; risk_groups: string[]; suggestion_only: boolean; audit: Json;
+};
+
+export type Screening = {
+  id: string; created_at: string; updated_at: string; site: string; person_ref: string; collected_by: string;
+  intake: Intake; cough: Cough | null; result: ScreenResult; study_id: string | null; has_audio: boolean;
+  study?: Study | null;
+};
+
+export type FollowUp = {
+  id: string; kind: string; title: string; reason: string; urgency: "urgent" | "soon" | "routine";
+  status: "suggested" | "open" | "done" | "dismissed"; owner: string; result: string;
+  study_id: string | null; screening_id: string | null; source: Json; created_at: string; due_at: string | null; overdue: boolean;
+};
+
+export const MODULES: Record<string, string> = {
+  chest_xray: "Chest X-ray", msk_xray: "Bone X-ray", head_ct: "Head CT", chest_ct: "Chest CT",
+};
+
+export type ScreeningIn = Intake & { site: string; person_ref: string; collected_by: string };
+
+export type Interview = {
+  language: string; english_summary: string; cough: boolean | null; cough_weeks: number | null;
+  fever: boolean | null; night_sweats: boolean | null; weight_loss: boolean | null; haemoptysis: boolean | null;
+  contact: boolean | null; prior_tb: boolean | null; ask_again: string[]; model: string;
 };
 
 async function j<T>(r: Response): Promise<T> {
@@ -98,10 +165,39 @@ export const api = {
   panel: () => fetch("/api/panel", { cache: "no-store" }).then(j<{ readers: { id: string; name: string; measured: Measured }[]; measured: Record<string, Measured> }>),
   runPanel: (id: string, reader: string) => fetch(`/api/studies/${id}/panel/${reader}`, { method: "POST" }).then(j<Json>),
   accuracy: () => fetch("/api/accuracy", { cache: "no-store" }).then(j<Json>),
-  upload: (file: File) => {
+  upload: (file: File, module = "") => {
     const fd = new FormData();
     fd.append("file", file);
+    if (module) fd.append("module", module);
     return fetch("/api/studies", { method: "POST", body: fd }).then(j<Study>);
+  },
+  followups: (status = "") => fetch(`/api/followups${status ? `?status=${status}` : ""}`, { cache: "no-store" }).then(j<FollowUp[]>),
+  updateFollowup: (id: string, body: { status: string; owner: string; result?: string }) =>
+    fetch(`/api/followups/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+      .then(j<FollowUp>),
+  screenings: () => fetch("/api/screenings", { cache: "no-store" }).then(j<Screening[]>),
+  screening: (id: string) => fetch(`/api/screenings/${id}`, { cache: "no-store" }).then(j<Screening>),
+  screeningAudit: (id: string) => fetch(`/api/screenings/${id}/audit`, { cache: "no-store" }).then(j<Json[]>),
+  createScreening: (body: ScreeningIn) =>
+    fetch("/api/screenings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+      .then(j<Screening>),
+  updateScreening: (id: string, body: ScreeningIn) =>
+    fetch(`/api/screenings/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+      .then(j<Screening>),
+  cough: (id: string, blob: Blob, name: string) => {
+    const fd = new FormData();
+    fd.append("file", blob, name);
+    return fetch(`/api/screenings/${id}/cough`, { method: "POST", body: fd }).then(j<Screening>);
+  },
+  interview: (blob: Blob, name: string) => {
+    const fd = new FormData();
+    fd.append("file", blob, name);
+    return fetch("/api/screenings/interview", { method: "POST", body: fd }).then(j<Interview>);
+  },
+  screeningXray: (id: string, file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return fetch(`/api/screenings/${id}/xray`, { method: "POST", body: fd }).then(j<Screening>);
   },
   reanalyze: (id: string) => fetch(`/api/studies/${id}/analyze`, { method: "POST" }).then(j<Analysis>),
   saveReport: (id: string, body: { text: string; status: string; reviewer: string }) =>

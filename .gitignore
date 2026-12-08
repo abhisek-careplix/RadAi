@@ -16,7 +16,17 @@ training/tb/artifacts/split.json
 training/eval/test_predictions.csv
 *.gguf
 *.pt
+*.pth
+*.ckpt
 *.safetensors
+*.npz
+*.dcm
+# Module benchmarks: only the summary JSONs are public; per-image/per-scan predictions and trained heads stay private
+training/msk/artifacts/
+training/cough/artifacts/
+*_predictions*.csv
+*predictions.csv
+ct/eval/out/
 
 # Build output and environments
 web/node_modules/

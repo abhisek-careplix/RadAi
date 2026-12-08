@@ -37,6 +37,9 @@ def local_model_dir(path: str) -> str:
 def device() -> str:
     import torch
 
+    # The TorchXRayVision weights hold millions of denormal floats; flushing them to zero made the ResNet-50 24x
+    # faster on CPU with identical outputs (CXR14 benchmark, 2026-12-08). Set once, before any model loads.
+    torch.set_flush_denormal(True)
     want = get_settings().device
     if want:
         return want

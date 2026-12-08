@@ -58,9 +58,10 @@ def _load() -> tuple[dict, dict, str]:
 def reload() -> None:
     """Re-read the registry and accuracy report (and trained heads) after a training run updates them."""
     _load.cache_clear()
-    from ..models import tb
+    from ..models import cough, tb
 
     tb.artifact.cache_clear()
+    cough.artifact.cache_clear()
 
 
 def registry() -> dict:

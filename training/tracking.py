@@ -19,9 +19,16 @@ def mlflow_run(experiment: str, run_name: str):
         return
     data = Path(os.getenv("RADAI_MLFLOW_DIR", RADAI / "data"))
     data.mkdir(exist_ok=True)
-    mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", f"sqlite:///{data / 'mlflow.db'}"))
-    if mlflow.get_experiment_by_name(experiment) is None:
-        mlflow.create_experiment(experiment, artifact_location=(data / "mlruns" / experiment).as_uri())
-    mlflow.set_experiment(experiment)
-    with mlflow.start_run(run_name=run_name):
+    try:  # tracking is a convenience: a store MLflow cannot open (e.g. mlflow-skinny without SQL support) must not
+        # lose a training run whose results are written to files anyway
+        mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", f"sqlite:///{data / 'mlflow.db'}"))
+        if mlflow.get_experiment_by_name(experiment) is None:
+            mlflow.create_experiment(experiment, artifact_location=(data / "mlruns" / experiment).as_uri())
+        mlflow.set_experiment(experiment)
+        run = mlflow.start_run(run_name=run_name)
+    except Exception as e:  # noqa: BLE001
+        print(f"  (MLflow tracking unavailable, results are still written to files: {type(e).__name__}: {str(e)[:160]})")
+        yield None
+        return
+    with run:
         yield mlflow

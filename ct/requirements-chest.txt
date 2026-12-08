@@ -1,0 +1,48 @@
+# Chest CT module (ct/app/chest.py), CPU, Python 3.11/3.12, on top of ct/pyproject.toml's base dependencies.
+# Benchmark ran on Python 3.11 (Debian 12, x86-64 CPU) with these versions; a fresh Python 3.12 venv from this file
+# (+ the two commands below) also installs and imports cleanly.
+#
+# Install (CPU torch first, so pip does not pull the CUDA wheels; Sybil separately with --no-deps, see "Conflicts"):
+#   pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1 torchvision==0.20.1
+#   pip install -r ct/requirements-chest.txt
+#   pip install --no-deps "sybil @ git+https://github.com/reginabarzilaygroup/Sybil.git@d9fc81b93c1c6239a570c1c570c1f2a2e6266a4a"
+#
+# Weights (gs://careplix-labs-radai-models/plain/...; point the env vars in chest.py at local copies):
+#   lung_nodule_ct_detection/ -> CHEST_NODULE_BUNDLE  (MONAI bundle v0.6.8, Apache-2.0)
+#   sybil/                    -> SYBIL_CACHE          (5 checkpoints + calibrators, Sybil release v1.5.0, MIT)
+#   ai-cac/ai_cac_v1.0.0_model_only.pt -> AICAC_WEIGHTS (AI-CAC v1.0.0, MIT; optimizer state stripped)
+#   totalsegmentator-total-fast/ -> TOTALSEG_HOME_DIR (Task 297/298 `total` 3 mm/6 mm; downloaded on first use if absent)
+#   sybil/torch_hub/r3d_18-b3b3357e.pth -> $TORCH_HOME/hub/checkpoints/ : Sybil builds r3d_18(pretrained=True) before
+#     loading its checkpoint, so torchvision downloads these Kinetics weights at first load unless they are cached
+#     (they are then overwritten; an offline container needs the file in place)
+#
+# Conflicts and what was done:
+# - `pip install sybil` installs an unrelated PyPI package (simplistix "sybil", a doctest tool). The lung-cancer
+#   Sybil is only on GitHub; we pin a main-branch commit (v1.6.0 + torch>=2.6 weights_only fix). Tags v1.7.x are on the
+#   sybil-multiscan branch (Sybil2, needs ANTsPy) and are not used.
+# - Sybil's setup.cfg pins python<3.11, torch==1.13.1+cu117, torchvision==0.14.1, numpy==1.24.1, pydicom==2.3.0,
+#   torchio==0.18.74, opencv==4.5.4.60. None of that is compatible with Python 3.11 + MONAI 1.4 + pydicom 3, so it is
+#   installed with --no-deps on the versions below. Check: on the authors' regression demo scan 5 of 6 calibrated
+#   scores match their expected values to 1e-6; year 2 differs by 0.0067 (see ct/eval/benchmarks/luna16.json).
+# - AI-CAC's requirements.txt pins torch==1.12.1+cu113, pydicom==2.4.4, pandas==1.3.4, monailabel. We only use MONAI's
+#   SwinUNETR (same constructor) and re-implement its 30-line Agatston step, so none of those pins are needed.
+# - MONAI stays at 1.4.0: it is the bundle's tested version and AI-CAC's; MONAI 1.4 needs numpy<2.
+# - TotalSegmentator 2.18 (nnunetv2 2.8) installs cleanly against torch 2.5.1 / numpy 1.26.4 (no downgrades).
+#   It is optional: without it the lung mask falls back to the classical threshold mask.
+torch==2.5.1
+torchvision==0.20.1
+monai==1.4.0
+numpy==1.26.4
+pydicom==3.0.1
+SimpleITK==2.4.1
+nibabel==5.4.2
+scipy==1.17.1
+requests>=2.31
+# Sybil runtime deps (installed --no-deps above)
+torchio==1.2.1
+opencv-python-headless==4.11.0.86
+pylibjpeg[all]>=2.0
+# lung lobes / emphysema mask
+TotalSegmentator==2.18.0
+# eval only (ct/eval/eval_luna16.py)
+scikit-learn==1.9.1

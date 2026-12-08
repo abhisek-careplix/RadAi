@@ -1,0 +1,1438 @@
+{
+  "engines": {
+    "xraydar": {
+      "per_finding": {
+        "Atelectasis": {
+          "auc": 0.7766,
+          "auc_ci": [
+            0.7597,
+            0.7924
+          ],
+          "n": 6000,
+          "positives": 772,
+          "at_0.5": {
+            "sensitivity": 0.6917,
+            "sensitivity_ci": [
+              0.6583,
+              0.7233
+            ],
+            "specificity": 0.6932,
+            "specificity_ci": [
+              0.6806,
+              0.7055
+            ],
+            "ppv": 0.2498
+          }
+        },
+        "Cardiomegaly": {
+          "auc": 0.8745,
+          "auc_ci": [
+            0.8523,
+            0.8953
+          ],
+          "n": 6000,
+          "positives": 254,
+          "at_0.5": {
+            "sensitivity": 0.6339,
+            "sensitivity_ci": [
+              0.573,
+              0.6907
+            ],
+            "specificity": 0.9172,
+            "specificity_ci": [
+              0.9098,
+              0.924
+            ],
+            "ppv": 0.2527
+          }
+        },
+        "Effusion": {
+          "auc": 0.8096,
+          "auc_ci": [
+            0.7967,
+            0.8222
+          ],
+          "n": 6000,
+          "positives": 1098,
+          "at_0.5": {
+            "sensitivity": 0.9089,
+            "sensitivity_ci": [
+              0.8905,
+              0.9245
+            ],
+            "specificity": 0.5071,
+            "specificity_ci": [
+              0.4931,
+              0.5211
+            ],
+            "ppv": 0.2923
+          }
+        },
+        "Infiltration": {
+          "auc": 0.7079,
+          "auc_ci": [
+            0.6929,
+            0.7231
+          ],
+          "n": 6000,
+          "positives": 1395,
+          "at_0.5": {
+            "sensitivity": 0.9204,
+            "sensitivity_ci": [
+              0.905,
+              0.9335
+            ],
+            "specificity": 0.2569,
+            "specificity_ci": [
+              0.2445,
+              0.2697
+            ],
+            "ppv": 0.2728
+          }
+        },
+        "Mass": {
+          "auc": 0.8211,
+          "auc_ci": [
+            0.8007,
+            0.8413
+          ],
+          "n": 6000,
+          "positives": 401,
+          "at_0.5": {
+            "sensitivity": 0.6933,
+            "sensitivity_ci": [
+              0.6465,
+              0.7364
+            ],
+            "specificity": 0.7859,
+            "specificity_ci": [
+              0.7749,
+              0.7964
+            ],
+            "ppv": 0.1882
+          }
+        },
+        "Nodule": {
+          "auc": 0.7647,
+          "auc_ci": [
+            0.7398,
+            0.7881
+          ],
+          "n": 6000,
+          "positives": 389,
+          "at_0.5": {
+            "sensitivity": 0.6041,
+            "sensitivity_ci": [
+              0.5547,
+              0.6515
+            ],
+            "specificity": 0.7786,
+            "specificity_ci": [
+              0.7676,
+              0.7893
+            ],
+            "ppv": 0.1591
+          }
+        },
+        "Pneumonia": {
+          "auc": 0.717,
+          "auc_ci": [
+            0.6721,
+            0.7605
+          ],
+          "n": 6000,
+          "positives": 132,
+          "at_0.5": {
+            "sensitivity": 0.9318,
+            "sensitivity_ci": [
+              0.8755,
+              0.9637
+            ],
+            "specificity": 0.2217,
+            "specificity_ci": [
+              0.2113,
+              0.2325
+            ],
+            "ppv": 0.0262
+          }
+        },
+        "Pneumothorax": {
+          "auc": 0.893,
+          "auc_ci": [
+            0.8814,
+            0.9043
+          ],
+          "n": 6000,
+          "positives": 641,
+          "at_0.5": {
+            "sensitivity": 0.8846,
+            "sensitivity_ci": [
+              0.8575,
+              0.907
+            ],
+            "specificity": 0.7533,
+            "specificity_ci": [
+              0.7416,
+              0.7647
+            ],
+            "ppv": 0.3002
+          }
+        },
+        "Consolidation": {
+          "auc": 0.7324,
+          "auc_ci": [
+            0.7128,
+            0.7516
+          ],
+          "n": 6000,
+          "positives": 440,
+          "at_0.5": {
+            "sensitivity": 0.9727,
+            "sensitivity_ci": [
+              0.9529,
+              0.9843
+            ],
+            "specificity": 0.2335,
+            "specificity_ci": [
+              0.2225,
+              0.2448
+            ],
+            "ppv": 0.0913
+          }
+        },
+        "Edema": {
+          "auc": 0.7161,
+          "auc_ci": [
+            0.6859,
+            0.7446
+          ],
+          "n": 6000,
+          "positives": 203,
+          "at_0.5": {
+            "sensitivity": 0.5961,
+            "sensitivity_ci": [
+              0.5274,
+              0.6612
+            ],
+            "specificity": 0.7173,
+            "specificity_ci": [
+              0.7055,
+              0.7287
+            ],
+            "ppv": 0.0688
+          }
+        },
+        "Emphysema": {
+          "auc": 0.8061,
+          "auc_ci": [
+            0.785,
+            0.826
+          ],
+          "n": 6000,
+          "positives": 258,
+          "at_0.5": {
+            "sensitivity": 0.1667,
+            "sensitivity_ci": [
+              0.1262,
+              0.217
+            ],
+            "specificity": 0.9408,
+            "specificity_ci": [
+              0.9344,
+              0.9466
+            ],
+            "ppv": 0.1123
+          }
+        },
+        "Fibrosis": {
+          "auc": 0.7071,
+          "auc_ci": [
+            0.6536,
+            0.7581
+          ],
+          "n": 6000,
+          "positives": 102,
+          "at_0.5": {
+            "sensitivity": 0.6176,
+            "sensitivity_ci": [
+              0.5207,
+              0.7061
+            ],
+            "specificity": 0.7052,
+            "specificity_ci": [
+              0.6934,
+              0.7167
+            ],
+            "ppv": 0.035
+          }
+        },
+        "Pleural_Thickening": {
+          "auc": 0.7947,
+          "auc_ci": [
+            0.7669,
+            0.8208
+          ],
+          "n": 6000,
+          "positives": 272,
+          "at_0.5": {
+            "sensitivity": 0.6949,
+            "sensitivity_ci": [
+              0.6377,
+              0.7465
+            ],
+            "specificity": 0.7378,
+            "specificity_ci": [
+              0.7262,
+              0.749
+            ],
+            "ppv": 0.1118
+          }
+        },
+        "Hernia": {
+          "auc": 0.9472,
+          "auc_ci": [
+            0.8517,
+            0.9988
+          ],
+          "n": 6000,
+          "positives": 20,
+          "at_0.5": {
+            "sensitivity": 0.85,
+            "sensitivity_ci": [
+              0.6396,
+              0.9476
+            ],
+            "specificity": 0.9893,
+            "specificity_ci": [
+              0.9864,
+              0.9916
+            ],
+            "ppv": 0.2099
+          }
+        }
+      },
+      "mean_auc_14": 0.7906,
+      "any_abnormality": {
+        "max_of_14_label_scores": {
+          "auc": 0.7291,
+          "auc_ci": [
+            0.7158,
+            0.7429
+          ],
+          "n": 6000,
+          "positives": 3689
+        },
+        "max_of_all_outputs": {
+          "auc": 0.6117,
+          "auc_ci": [
+            0.597,
+            0.6274
+          ],
+          "n": 6000,
+          "positives": 3689
+        }
+      },
+      "title": "X-Raydar CV (XNet38MS, 299/512/1024 Inception v3 ensemble)",
+      "source": "huggingface.co/dnamodel/xraydar-cv (weights), github.com/x-raydar/x-raydar-cv (code)",
+      "licence": "Warwick X-Raydar licence: academic research and non-clinical, non-commercial evaluation only; 'research towards developing products for sale' counts as commercial use. Commercial licence: Warwick Ventures.",
+      "training_data": "~2.5M studies from six UK NHS hospitals (no NIH data): CXR14 is external.",
+      "validation": "api/app/models/xraydar.py reproduces the official code exactly: on 6 NIH test PNGs (wrapped as MONOCHROME2 DICOMs for the official img_clean) the preprocessed tensors and the 38 averaged probabilities differed by 0.0 from x-raydar-cv@87b7fe3.",
+      "timing": {
+        "seconds_per_image_per_worker": 7.56,
+        "throughput_images_per_second": 0.78,
+        "workers_x_threads": [
+          "6x1"
+        ],
+        "batch_size": [
+          4
+        ],
+        "images_timed": 6000,
+        "includes": "PNG decode + preprocessing + forward pass; measured while other jobs shared the VM"
+      }
+    },
+    "xrv_dn121": {
+      "per_finding": {
+        "Atelectasis": {
+          "auc": 0.7294,
+          "auc_ci": [
+            0.7112,
+            0.7471
+          ],
+          "n": 6000,
+          "positives": 772,
+          "at_0.5": {
+            "sensitivity": 0.8161,
+            "sensitivity_ci": [
+              0.7872,
+              0.8418
+            ],
+            "specificity": 0.4975,
+            "specificity_ci": [
+              0.484,
+              0.5111
+            ],
+            "ppv": 0.1934
+          }
+        },
+        "Cardiomegaly": {
+          "auc": 0.8442,
+          "auc_ci": [
+            0.8175,
+            0.8667
+          ],
+          "n": 6000,
+          "positives": 254,
+          "at_0.5": {
+            "sensitivity": 0.6457,
+            "sensitivity_ci": [
+              0.5851,
+              0.7019
+            ],
+            "specificity": 0.862,
+            "specificity_ci": [
+              0.8528,
+              0.8707
+            ],
+            "ppv": 0.1714
+          }
+        },
+        "Effusion": {
+          "auc": 0.7801,
+          "auc_ci": [
+            0.7666,
+            0.794
+          ],
+          "n": 6000,
+          "positives": 1098,
+          "at_0.5": {
+            "sensitivity": 0.8233,
+            "sensitivity_ci": [
+              0.7996,
+              0.8447
+            ],
+            "specificity": 0.603,
+            "specificity_ci": [
+              0.5892,
+              0.6166
+            ],
+            "ppv": 0.3172
+          }
+        },
+        "Infiltration": {
+          "auc": 0.6658,
+          "auc_ci": [
+            0.65,
+            0.6818
+          ],
+          "n": 6000,
+          "positives": 1395,
+          "at_0.5": {
+            "sensitivity": 0.9362,
+            "sensitivity_ci": [
+              0.9221,
+              0.9479
+            ],
+            "specificity": 0.1681,
+            "specificity_ci": [
+              0.1576,
+              0.1792
+            ],
+            "ppv": 0.2542
+          }
+        },
+        "Mass": {
+          "auc": 0.7491,
+          "auc_ci": [
+            0.7238,
+            0.7733
+          ],
+          "n": 6000,
+          "positives": 401,
+          "at_0.5": {
+            "sensitivity": 0.9302,
+            "sensitivity_ci": [
+              0.9009,
+              0.9513
+            ],
+            "specificity": 0.2347,
+            "specificity_ci": [
+              0.2238,
+              0.246
+            ],
+            "ppv": 0.0801
+          }
+        },
+        "Nodule": {
+          "auc": 0.6531,
+          "auc_ci": [
+            0.6216,
+            0.6829
+          ],
+          "n": 6000,
+          "positives": 389,
+          "at_0.5": {
+            "sensitivity": 0.8689,
+            "sensitivity_ci": [
+              0.8317,
+              0.8989
+            ],
+            "specificity": 0.2377,
+            "specificity_ci": [
+              0.2268,
+              0.2491
+            ],
+            "ppv": 0.0732
+          }
+        },
+        "Pneumonia": {
+          "auc": 0.6542,
+          "auc_ci": [
+            0.6081,
+            0.6995
+          ],
+          "n": 6000,
+          "positives": 132,
+          "at_0.5": {
+            "sensitivity": 0.7045,
+            "sensitivity_ci": [
+              0.6218,
+              0.7757
+            ],
+            "specificity": 0.5418,
+            "specificity_ci": [
+              0.529,
+              0.5545
+            ],
+            "ppv": 0.0334
+          }
+        },
+        "Pneumothorax": {
+          "auc": 0.6621,
+          "auc_ci": [
+            0.6436,
+            0.6807
+          ],
+          "n": 6000,
+          "positives": 641,
+          "at_0.5": {
+            "sensitivity": 0.8877,
+            "sensitivity_ci": [
+              0.8609,
+              0.9098
+            ],
+            "specificity": 0.3682,
+            "specificity_ci": [
+              0.3554,
+              0.3812
+            ],
+            "ppv": 0.1439
+          }
+        },
+        "Consolidation": {
+          "auc": 0.7038,
+          "auc_ci": [
+            0.6829,
+            0.7255
+          ],
+          "n": 6000,
+          "positives": 440,
+          "at_0.5": {
+            "sensitivity": 0.9114,
+            "sensitivity_ci": [
+              0.8811,
+              0.9345
+            ],
+            "specificity": 0.38,
+            "specificity_ci": [
+              0.3674,
+              0.3929
+            ],
+            "ppv": 0.1042
+          }
+        },
+        "Edema": {
+          "auc": 0.7674,
+          "auc_ci": [
+            0.7369,
+            0.7948
+          ],
+          "n": 6000,
+          "positives": 203,
+          "at_0.5": {
+            "sensitivity": 0.6847,
+            "sensitivity_ci": [
+              0.6179,
+              0.7447
+            ],
+            "specificity": 0.7188,
+            "specificity_ci": [
+              0.7071,
+              0.7302
+            ],
+            "ppv": 0.0786
+          }
+        },
+        "Emphysema": {
+          "auc": 0.6189,
+          "auc_ci": [
+            0.587,
+            0.6515
+          ],
+          "n": 6000,
+          "positives": 258,
+          "at_0.5": {
+            "sensitivity": 0.8178,
+            "sensitivity_ci": [
+              0.7662,
+              0.8602
+            ],
+            "specificity": 0.3389,
+            "specificity_ci": [
+              0.3268,
+              0.3513
+            ],
+            "ppv": 0.0527
+          }
+        },
+        "Fibrosis": {
+          "auc": 0.7246,
+          "auc_ci": [
+            0.6789,
+            0.7662
+          ],
+          "n": 6000,
+          "positives": 102,
+          "at_0.5": {
+            "sensitivity": 0.951,
+            "sensitivity_ci": [
+              0.8903,
+              0.9789
+            ],
+            "specificity": 0.2786,
+            "specificity_ci": [
+              0.2673,
+              0.2902
+            ],
+            "ppv": 0.0223
+          }
+        },
+        "Pleural_Thickening": {
+          "auc": 0.7138,
+          "auc_ci": [
+            0.6823,
+            0.7419
+          ],
+          "n": 6000,
+          "positives": 272,
+          "at_0.5": {
+            "sensitivity": 0.8235,
+            "sensitivity_ci": [
+              0.7738,
+              0.8642
+            ],
+            "specificity": 0.4703,
+            "specificity_ci": [
+              0.4574,
+              0.4833
+            ],
+            "ppv": 0.0688
+          }
+        },
+        "Hernia": {
+          "auc": 0.9194,
+          "auc_ci": [
+            0.8258,
+            0.997
+          ],
+          "n": 6000,
+          "positives": 20,
+          "at_0.5": {
+            "sensitivity": 0.85,
+            "sensitivity_ci": [
+              0.6396,
+              0.9476
+            ],
+            "specificity": 0.9642,
+            "specificity_ci": [
+              0.9592,
+              0.9686
+            ],
+            "ppv": 0.0736
+          }
+        }
+      },
+      "mean_auc_14": 0.7276,
+      "any_abnormality": {
+        "max_of_14_label_scores": {
+          "auc": 0.7049,
+          "auc_ci": [
+            0.6906,
+            0.7191
+          ],
+          "n": 6000,
+          "positives": 3689
+        },
+        "max_of_all_outputs": {
+          "auc": 0.7009,
+          "auc_ci": [
+            0.6864,
+            0.7151
+          ],
+          "n": 6000,
+          "positives": 3689
+        }
+      },
+      "title": "TorchXRayVision densenet121-res224-all",
+      "source": "github.com/mlmed/torchxrayvision (weights nih-pc-chex-mimic_ch-google-openi-kaggle-rsna)",
+      "licence": "Code Apache-2.0; weights licence not stated by the authors.",
+      "training_data": "NIH ChestX-ray14 + PadChest, CheXpert, MIMIC-CXR, Google, OpenI, Kaggle, RSNA. XRV used its own random NIH split, so official test images may be in training: optimistic on CXR14.",
+      "timing": {
+        "seconds_per_image_per_worker": 0.205,
+        "throughput_images_per_second": 19.066,
+        "workers_x_threads": [
+          "6x1"
+        ],
+        "batch_size": [
+          16
+        ],
+        "images_timed": 6000,
+        "includes": "PNG decode + preprocessing + forward pass; measured while other jobs shared the VM"
+      }
+    },
+    "xrv_rn50": {
+      "per_finding": {
+        "Atelectasis": {
+          "auc": 0.761,
+          "auc_ci": [
+            0.7434,
+            0.7787
+          ],
+          "n": 6000,
+          "positives": 772,
+          "at_0.5": {
+            "sensitivity": 0.0518,
+            "sensitivity_ci": [
+              0.0383,
+              0.0698
+            ],
+            "specificity": 0.9933,
+            "specificity_ci": [
+              0.9907,
+              0.9952
+            ],
+            "ppv": 0.5333
+          }
+        },
+        "Cardiomegaly": {
+          "auc": 0.895,
+          "auc_ci": [
+            0.8751,
+            0.9129
+          ],
+          "n": 6000,
+          "positives": 254,
+          "at_0.5": {
+            "sensitivity": 0.1299,
+            "sensitivity_ci": [
+              0.094,
+              0.1768
+            ],
+            "specificity": 0.9977,
+            "specificity_ci": [
+              0.9961,
+              0.9987
+            ],
+            "ppv": 0.7174
+          }
+        },
+        "Effusion": {
+          "auc": 0.8262,
+          "auc_ci": [
+            0.8136,
+            0.8389
+          ],
+          "n": 6000,
+          "positives": 1098,
+          "at_0.5": {
+            "sensitivity": 0.2978,
+            "sensitivity_ci": [
+              0.2715,
+              0.3255
+            ],
+            "specificity": 0.9608,
+            "specificity_ci": [
+              0.955,
+              0.9659
+            ],
+            "ppv": 0.6301
+          }
+        },
+        "Infiltration": {
+          "auc": 0.7153,
+          "auc_ci": [
+            0.7006,
+            0.7295
+          ],
+          "n": 6000,
+          "positives": 1395,
+          "at_0.5": {
+            "sensitivity": 0.1627,
+            "sensitivity_ci": [
+              0.1443,
+              0.183
+            ],
+            "specificity": 0.9503,
+            "specificity_ci": [
+              0.9436,
+              0.9562
+            ],
+            "ppv": 0.4978
+          }
+        },
+        "Mass": {
+          "auc": 0.8133,
+          "auc_ci": [
+            0.7908,
+            0.8349
+          ],
+          "n": 6000,
+          "positives": 401,
+          "at_0.5": {
+            "sensitivity": 0.2095,
+            "sensitivity_ci": [
+              0.1725,
+              0.252
+            ],
+            "specificity": 0.9879,
+            "specificity_ci": [
+              0.9846,
+              0.9904
+            ],
+            "ppv": 0.5526
+          }
+        },
+        "Nodule": {
+          "auc": 0.7722,
+          "auc_ci": [
+            0.7477,
+            0.7969
+          ],
+          "n": 6000,
+          "positives": 389,
+          "at_0.5": {
+            "sensitivity": 0.0874,
+            "sensitivity_ci": [
+              0.0632,
+              0.1197
+            ],
+            "specificity": 0.9923,
+            "specificity_ci": [
+              0.9897,
+              0.9943
+            ],
+            "ppv": 0.4416
+          }
+        },
+        "Pneumonia": {
+          "auc": 0.688,
+          "auc_ci": [
+            0.6409,
+            0.7326
+          ],
+          "n": 6000,
+          "positives": 132,
+          "at_0.5": {
+            "sensitivity": 0.1364,
+            "sensitivity_ci": [
+              0.088,
+              0.2053
+            ],
+            "specificity": 0.9521,
+            "specificity_ci": [
+              0.9463,
+              0.9573
+            ],
+            "ppv": 0.0602
+          }
+        },
+        "Pneumothorax": {
+          "auc": 0.8891,
+          "auc_ci": [
+            0.8763,
+            0.9016
+          ],
+          "n": 6000,
+          "positives": 641,
+          "at_0.5": {
+            "sensitivity": 0.4618,
+            "sensitivity_ci": [
+              0.4235,
+              0.5005
+            ],
+            "specificity": 0.9578,
+            "specificity_ci": [
+              0.9521,
+              0.9629
+            ],
+            "ppv": 0.567
+          }
+        },
+        "Consolidation": {
+          "auc": 0.7551,
+          "auc_ci": [
+            0.7346,
+            0.7745
+          ],
+          "n": 6000,
+          "positives": 440,
+          "at_0.5": {
+            "sensitivity": 0.0091,
+            "sensitivity_ci": [
+              0.0035,
+              0.0231
+            ],
+            "specificity": 0.9973,
+            "specificity_ci": [
+              0.9956,
+              0.9984
+            ],
+            "ppv": 0.2105
+          }
+        },
+        "Edema": {
+          "auc": 0.8599,
+          "auc_ci": [
+            0.8354,
+            0.881
+          ],
+          "n": 6000,
+          "positives": 203,
+          "at_0.5": {
+            "sensitivity": 0.0099,
+            "sensitivity_ci": [
+              0.0027,
+              0.0352
+            ],
+            "specificity": 0.9993,
+            "specificity_ci": [
+              0.9982,
+              0.9997
+            ],
+            "ppv": 0.3333
+          }
+        },
+        "Emphysema": {
+          "auc": 0.9255,
+          "auc_ci": [
+            0.9077,
+            0.941
+          ],
+          "n": 6000,
+          "positives": 258,
+          "at_0.5": {
+            "sensitivity": 0.3372,
+            "sensitivity_ci": [
+              0.2823,
+              0.3969
+            ],
+            "specificity": 0.9902,
+            "specificity_ci": [
+              0.9874,
+              0.9925
+            ],
+            "ppv": 0.6084
+          }
+        },
+        "Fibrosis": {
+          "auc": 0.8629,
+          "auc_ci": [
+            0.833,
+            0.8917
+          ],
+          "n": 6000,
+          "positives": 102,
+          "at_0.5": {
+            "sensitivity": 0.0196,
+            "sensitivity_ci": [
+              0.0054,
+              0.0687
+            ],
+            "specificity": 0.9997,
+            "specificity_ci": [
+              0.9988,
+              0.9999
+            ],
+            "ppv": 0.5
+          }
+        },
+        "Pleural_Thickening": {
+          "auc": 0.7728,
+          "auc_ci": [
+            0.7452,
+            0.799
+          ],
+          "n": 6000,
+          "positives": 272,
+          "at_0.5": {
+            "sensitivity": 0.0625,
+            "sensitivity_ci": [
+              0.0394,
+              0.0978
+            ],
+            "specificity": 0.9956,
+            "specificity_ci": [
+              0.9936,
+              0.997
+            ],
+            "ppv": 0.4048
+          }
+        },
+        "Hernia": {
+          "auc": 0.914,
+          "auc_ci": [
+            0.8029,
+            0.9896
+          ],
+          "n": 6000,
+          "positives": 20,
+          "at_0.5": {
+            "sensitivity": 0.3,
+            "sensitivity_ci": [
+              0.1455,
+              0.519
+            ],
+            "specificity": 0.9998,
+            "specificity_ci": [
+              0.9991,
+              1.0
+            ],
+            "ppv": 0.8571
+          }
+        }
+      },
+      "mean_auc_14": 0.8179,
+      "any_abnormality": {
+        "max_of_14_label_scores": {
+          "auc": 0.7365,
+          "auc_ci": [
+            0.7228,
+            0.7503
+          ],
+          "n": 6000,
+          "positives": 3689
+        },
+        "max_of_all_outputs": {
+          "auc": 0.6405,
+          "auc_ci": [
+            0.628,
+            0.6534
+          ],
+          "n": 6000,
+          "positives": 3689
+        }
+      },
+      "title": "TorchXRayVision resnet50-res512-all",
+      "source": "github.com/mlmed/torchxrayvision (weights pc-nih-rsna-siim-vin-resnet50-test512-e400)",
+      "licence": "Code Apache-2.0; weights licence not stated by the authors.",
+      "training_data": "PadChest, NIH ChestX-ray14, RSNA, SIIM, VinDr-CXR. Includes NIH with XRV's own split: optimistic on CXR14.",
+      "timing": {
+        "seconds_per_image_per_worker": 1.336,
+        "throughput_images_per_second": 4.118,
+        "workers_x_threads": [
+          "6x1"
+        ],
+        "batch_size": [
+          8
+        ],
+        "images_timed": 6000,
+        "includes": "PNG decode + preprocessing + forward pass; measured while other jobs shared the VM"
+      }
+    }
+  },
+  "mapping": {
+    "xraydar": {
+      "Atelectasis": {
+        "outputs": [
+          "atelectasis"
+        ],
+        "kind": "direct"
+      },
+      "Cardiomegaly": {
+        "outputs": [
+          "cardiomegaly"
+        ],
+        "kind": "direct"
+      },
+      "Effusion": {
+        "outputs": [
+          "pleural_effusion"
+        ],
+        "kind": "direct"
+      },
+      "Infiltration": {
+        "outputs": [
+          "consolidation",
+          "ground_glass_opacification",
+          "interstitial_shadowing"
+        ],
+        "kind": "proxy"
+      },
+      "Mass": {
+        "outputs": [
+          "parenchymal_lesion"
+        ],
+        "kind": "proxy"
+      },
+      "Nodule": {
+        "outputs": [
+          "parenchymal_lesion"
+        ],
+        "kind": "proxy"
+      },
+      "Pneumonia": {
+        "outputs": [
+          "consolidation"
+        ],
+        "kind": "proxy"
+      },
+      "Pneumothorax": {
+        "outputs": [
+          "pneumothorax"
+        ],
+        "kind": "direct"
+      },
+      "Consolidation": {
+        "outputs": [
+          "consolidation"
+        ],
+        "kind": "direct"
+      },
+      "Edema": {
+        "outputs": [
+          "interstitial_shadowing",
+          "Pulmonary_bloodflow_redis."
+        ],
+        "kind": "proxy"
+      },
+      "Emphysema": {
+        "outputs": [
+          "emphysema"
+        ],
+        "kind": "direct"
+      },
+      "Fibrosis": {
+        "outputs": [
+          "interstitial_shadowing",
+          "apical_changes"
+        ],
+        "kind": "proxy"
+      },
+      "Pleural_Thickening": {
+        "outputs": [
+          "pleural_abnormality"
+        ],
+        "kind": "proxy"
+      },
+      "Hernia": {
+        "outputs": [
+          "hernia"
+        ],
+        "kind": "direct"
+      }
+    },
+    "xrv_dn121": {
+      "Atelectasis": {
+        "outputs": [
+          "Atelectasis"
+        ],
+        "kind": "direct"
+      },
+      "Cardiomegaly": {
+        "outputs": [
+          "Cardiomegaly"
+        ],
+        "kind": "direct"
+      },
+      "Effusion": {
+        "outputs": [
+          "Effusion"
+        ],
+        "kind": "direct"
+      },
+      "Infiltration": {
+        "outputs": [
+          "Infiltration"
+        ],
+        "kind": "direct"
+      },
+      "Mass": {
+        "outputs": [
+          "Mass"
+        ],
+        "kind": "direct"
+      },
+      "Nodule": {
+        "outputs": [
+          "Nodule"
+        ],
+        "kind": "direct"
+      },
+      "Pneumonia": {
+        "outputs": [
+          "Pneumonia"
+        ],
+        "kind": "direct"
+      },
+      "Pneumothorax": {
+        "outputs": [
+          "Pneumothorax"
+        ],
+        "kind": "direct"
+      },
+      "Consolidation": {
+        "outputs": [
+          "Consolidation"
+        ],
+        "kind": "direct"
+      },
+      "Edema": {
+        "outputs": [
+          "Edema"
+        ],
+        "kind": "direct"
+      },
+      "Emphysema": {
+        "outputs": [
+          "Emphysema"
+        ],
+        "kind": "direct"
+      },
+      "Fibrosis": {
+        "outputs": [
+          "Fibrosis"
+        ],
+        "kind": "direct"
+      },
+      "Pleural_Thickening": {
+        "outputs": [
+          "Pleural_Thickening"
+        ],
+        "kind": "direct"
+      },
+      "Hernia": {
+        "outputs": [
+          "Hernia"
+        ],
+        "kind": "direct"
+      }
+    },
+    "xrv_rn50": {
+      "Atelectasis": {
+        "outputs": [
+          "Atelectasis"
+        ],
+        "kind": "direct"
+      },
+      "Cardiomegaly": {
+        "outputs": [
+          "Cardiomegaly"
+        ],
+        "kind": "direct"
+      },
+      "Effusion": {
+        "outputs": [
+          "Effusion"
+        ],
+        "kind": "direct"
+      },
+      "Infiltration": {
+        "outputs": [
+          "Infiltration"
+        ],
+        "kind": "direct"
+      },
+      "Mass": {
+        "outputs": [
+          "Mass"
+        ],
+        "kind": "direct"
+      },
+      "Nodule": {
+        "outputs": [
+          "Nodule"
+        ],
+        "kind": "direct"
+      },
+      "Pneumonia": {
+        "outputs": [
+          "Pneumonia"
+        ],
+        "kind": "direct"
+      },
+      "Pneumothorax": {
+        "outputs": [
+          "Pneumothorax"
+        ],
+        "kind": "direct"
+      },
+      "Consolidation": {
+        "outputs": [
+          "Consolidation"
+        ],
+        "kind": "direct"
+      },
+      "Edema": {
+        "outputs": [
+          "Edema"
+        ],
+        "kind": "direct"
+      },
+      "Emphysema": {
+        "outputs": [
+          "Emphysema"
+        ],
+        "kind": "direct"
+      },
+      "Fibrosis": {
+        "outputs": [
+          "Fibrosis"
+        ],
+        "kind": "direct"
+      },
+      "Pleural_Thickening": {
+        "outputs": [
+          "Pleural_Thickening"
+        ],
+        "kind": "direct"
+      },
+      "Hernia": {
+        "outputs": [
+          "Hernia"
+        ],
+        "kind": "direct"
+      }
+    }
+  },
+  "engines_not_scored": {
+    "medsiglip": "not scored in this report; 2056/6000 images had been run when it was written"
+  },
+  "best_engine_per_finding": {
+    "Atelectasis": {
+      "engine": "xraydar",
+      "auc": 0.7766
+    },
+    "Cardiomegaly": {
+      "engine": "xrv_rn50",
+      "auc": 0.895
+    },
+    "Effusion": {
+      "engine": "xrv_rn50",
+      "auc": 0.8262
+    },
+    "Infiltration": {
+      "engine": "xrv_rn50",
+      "auc": 0.7153
+    },
+    "Mass": {
+      "engine": "xraydar",
+      "auc": 0.8211
+    },
+    "Nodule": {
+      "engine": "xrv_rn50",
+      "auc": 0.7722
+    },
+    "Pneumonia": {
+      "engine": "xraydar",
+      "auc": 0.717
+    },
+    "Pneumothorax": {
+      "engine": "xraydar",
+      "auc": 0.893
+    },
+    "Consolidation": {
+      "engine": "xrv_rn50",
+      "auc": 0.7551
+    },
+    "Edema": {
+      "engine": "xrv_rn50",
+      "auc": 0.8599
+    },
+    "Emphysema": {
+      "engine": "xrv_rn50",
+      "auc": 0.9255
+    },
+    "Fibrosis": {
+      "engine": "xrv_rn50",
+      "auc": 0.8629
+    },
+    "Pleural_Thickening": {
+      "engine": "xraydar",
+      "auc": 0.7947
+    },
+    "Hernia": {
+      "engine": "xraydar",
+      "auc": 0.9472
+    },
+    "any_abnormality": {
+      "engine": "xrv_rn50",
+      "auc": 0.7365
+    }
+  },
+  "benchmark": "NIH ChestX-ray14 official test split, 14-label multi-finding AUC",
+  "created": "2026-12-08T04:46:13+00:00",
+  "dataset": {
+    "name": "NIH ChestX-ray14 (Data_Entry_2017_v2020.csv, test_list.txt, images from the 12 NIH Box tarballs)",
+    "citation": "Wang X, Peng Y, Lu L, Lu Z, Bagheri M, Summers RM. ChestX-ray8: Hospital-scale Chest X-ray Database and Benchmarks on Weakly-Supervised Classification and Localization of Common Thorax Diseases. IEEE CVPR 2017:2097-2106.",
+    "source": "https://nihcc.app.box.com/v/ChestXray-NIHCC (NIH Clinical Center)",
+    "official_test_images": 25596,
+    "official_test_patients": 2797,
+    "evaluated_images": 6000,
+    "evaluated_patients": 1491,
+    "subset": {
+      "method": "stratified random subset of the official test split; stratum = the image's rarest positive CXR14 label (by test-set prevalence) or No Finding; proportional allocation with largest-remainder rounding",
+      "size": 6000,
+      "seed": 0,
+      "reason": "CPU-only VM shared with other jobs, 6 threads: see engines.*.timing. All 25,596 images x 4 engines would take well over a day (X-Raydar and MedSigLIP-448 dominate)."
+    },
+    "positives_per_label": {
+      "Atelectasis": 772,
+      "Cardiomegaly": 254,
+      "Effusion": 1098,
+      "Infiltration": 1395,
+      "Mass": 401,
+      "Nodule": 389,
+      "Pneumonia": 132,
+      "Pneumothorax": 641,
+      "Consolidation": 440,
+      "Edema": 203,
+      "Emphysema": 258,
+      "Fibrosis": 102,
+      "Pleural_Thickening": 272,
+      "Hernia": 20
+    },
+    "any_abnormality_positives": 3689
+  },
+  "metric": {
+    "auc": "ROC AUC per label (one-vs-rest, all evaluated images)",
+    "auc_ci": "95% stratified bootstrap percentile CI, 2000 resamples, seed 0 (training/metrics.auc_ci); image-level resampling, so patients with several images make the CI somewhat narrow",
+    "mean_auc_14": "unweighted mean of the 14 per-label AUCs",
+    "at_0.5": "sensitivity / specificity (Wilson 95% CI) and PPV at score 0.5, each engine's native cut-off (X-Raydar: official positive threshold; XRV: operating-point-normalised score; MedSigLIP: 'present' prompt preferred). Descriptive only: no threshold was fitted on this data, and CXR14 prevalence differs from any deployment population.",
+    "any_abnormality": "positive = any CXR14 label (Finding Labels != 'No Finding'). Primary score (pre-specified): max of the engine's 14 mapped label scores. Also reported: max over all of the engine's outputs (X-Raydar: its 37 findings; XRV: its 18 outputs; MedSigLIP: the 'abnormal vs normal chest x-ray' prompt pair).",
+    "best_engine": "highest point AUC; overlapping CIs mean the difference is not established"
+  },
+  "environment": {
+    "inference": "GCP VM radai-dev (Intel Xeon 2.8 GHz, AVX-512, no GPU, shared with other jobs: load average ~40 on 16 vCPUs during the run), 6 single-thread workers",
+    "inference_packages": "torch 2.15.0+cpu, torchvision 0.29.2+cpu, torchxrayvision 1.5.7, transformers 5.27.0, scikit-learn 1.9.1, Python 3.12",
+    "report_python": "3.12.13",
+    "report_torch": "2.15.0"
+  },
+  "caveats": [
+    "CXR14 labels were mined from radiology reports with NLP (estimated >90% label accuracy overall but noisier for some labels, e.g. Infiltration, Pneumonia, Pleural_Thickening); several studies found many labels disagree with image review. AUCs measure agreement with these labels, not with ground truth.",
+    "TorchXRayVision densenet121-res224-all and resnet50-res512-all were trained on NIH ChestX-ray14 using XRV's own random patient split, not the official test_list.txt split, so some official test images may have been training images: their CXR14 AUCs are optimistic and not an external validation.",
+    "X-Raydar was trained only on UK NHS data, so CXR14 is an external test set for it. Its label set differs from CXR14: Infiltration, Mass, Nodule, Pneumonia, Edema, Fibrosis and Pleural_Thickening are scored with the nearest X-Raydar finding(s) (see mapping, kind = proxy), which disadvantages it on those labels.",
+    "MedSigLIP is zero-shot (prompt similarity, no CXR14 training). Its scores depend on prompt wording; 8 of the 14 pairs are benchmark-only prompts that the product does not use.",
+    "NIH PNGs are 8-bit, 1024 x 1024, already windowed. X-Raydar's official pipeline starts from DICOM; here its normalisation and mask-crop run on the PNG pixels (identical output to the official code on the same pixels).",
+    "AUC is threshold-free; no operating point, sensitivity or specificity is claimed here.",
+    "Research benchmark only. Not for clinical use."
+  ]
+}

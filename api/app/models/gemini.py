@@ -48,6 +48,40 @@ def client():
     return genai.Client(api_key=s.gemini_api_key)
 
 
+class SymptomInterview(BaseModel):
+    language: str = Field(description="Language the person spoke, e.g. Hindi, Bengali, English")
+    english_summary: str = Field(description="One or two sentences in English: what the person said")
+    cough: bool | None = Field(description="Has a cough now; null if not mentioned")
+    cough_weeks: float | None = Field(description="How many weeks of cough; null if not said")
+    fever: bool | None
+    night_sweats: bool | None
+    weight_loss: bool | None
+    haemoptysis: bool | None = Field(description="Coughing up blood")
+    contact: bool | None = Field(description="Lives with someone who has or had TB")
+    prior_tb: bool | None = Field(description="Was treated for TB before")
+    ask_again: list[str] = Field(description="Topics that were unclear and the health worker should ask again")
+
+
+INTERVIEW = """You help a community health worker run the WHO tuberculosis symptom screen. The recording is a
+person answering questions about their health, in any language (often Hindi, Bengali or English).
+Fill the form ONLY with what the person actually said. Use null when a topic was not mentioned or the answer was
+unclear, and list it under ask_again. Do not infer, guess or diagnose."""
+
+
+def symptom_interview(wav: bytes) -> dict:
+    """Spoken answers (any language) -> the screening form, for the health worker to confirm. Never saved alone."""
+    from google.genai import types
+
+    model = get_settings().gemini_model
+    resp = client().models.generate_content(
+        model=model, contents=[types.Part.from_bytes(data=wav, mime_type="audio/wav"), INTERVIEW],
+        config=types.GenerateContentConfig(temperature=0, response_mime_type="application/json",
+                                           response_schema=SymptomInterview,
+                                           thinking_config=types.ThinkingConfig(thinking_level="low")))
+    parsed = resp.parsed or SymptomInterview.model_validate_json(resp.text)
+    return {**parsed.model_dump(), "model": model}
+
+
 def independent_read(im: Image.Image) -> dict:
     from google.genai import types
 

@@ -42,6 +42,8 @@ def available_models() -> set[str]:
             p = registry.artifact_path(mid)
             if bb in on and p is not None and p.exists():
                 out.add(mid)
+    if "xraydar" in on:
+        out.add("x-raydar")
     if "gemini" in on:
         out.add("gemini")
     if "medgemma" in on:
@@ -98,6 +100,12 @@ def analyze(im: Image.Image) -> tuple[dict, dict[str, Image.Image]]:
             if r is not None:
                 feats["xrv"] = np.concatenate([r["features"], tb.xrv_score_vector(r["findings"])])
                 out["xrv"] = r
+        if "x-raydar" in avail:
+            from ..models import xraydar
+
+            r = step("x-raydar", "findings", "primary", lambda: xraydar.analyze(im))
+            if r is not None:
+                out["xraydar"] = r
 
         # 2. TB heads ------------------------------------------------------------------------------------
         from ..models import tb
@@ -163,6 +171,9 @@ def analyze(im: Image.Image) -> tuple[dict, dict[str, Image.Image]]:
                      "commercial use" if g["performance_gate"]["passed"]
                      else "Non-commercial testing: TB model has not passed the performance gate")
     tri = decide.triage(quality, tb_call, disagree, bool(tb_primary and tb_primary["validated"]), gate_note)
+    findings = xraydar_findings(out.get("xraydar"))
+    if quality["status"] != "reject":
+        tri = decide.escalate_for_findings(tri, findings)
 
     observations = []
     for f in (out.get("zero_shot") or []):
@@ -182,9 +193,13 @@ def analyze(im: Image.Image) -> tuple[dict, dict[str, Image.Image]]:
                          "model": tb_primary["name"] if tb_primary else None,
                          "validated_for_clinical_use": bool(tb_primary and tb_primary["validated"]),
                          "evidence_location": zones},
-        "other_findings": "none verified (no validated model for other findings yet)",
+        "other_findings": ([{"name": f["name"], "score": round(f["score"], 2), "model": "X-Raydar",
+                             "validated_for_clinical_use": f["validated"]} for f in findings if f["flag"]]
+                           or ("none flagged by X-Raydar (37 findings checked)" if findings else
+                               "none verified (no findings model ran)")),
     }
     verified_concepts = {"tuberculosis", "opacity"} if tb_call["call"] in ("positive", "indeterminate") else set()
+    verified_concepts |= decide.concepts_of([f["name"] for f in findings if f["flag"]])
     report_parts, unsupported = None, []
     mg = next((m for m in ("medgemma-2-26b", "medgemma-2-e4b") if m in avail), None)
     if mg and quality["status"] != "reject":
@@ -213,11 +228,29 @@ def analyze(im: Image.Image) -> tuple[dict, dict[str, Image.Image]]:
         "tb": tb_primary and {**tb_primary, **tb_call, "flag": tb_call["call"] == "positive"},
         "tb_shadow": shadow_tb, "disagreements": disagree, "triage": tri,
         "regions": regions, "heatmap_source": out.get("heatmap_source"),
-        "observations": observations, "verified": verified,
+        "observations": observations, "findings": findings,
+        "xraydar_urgency": (out.get("xraydar") or {}).get("urgency"), "verified": verified,
         "report_parts": report_parts, "unsupported": unsupported, "report": report,
         "engines": engines, "audit": trace,
     }
     return result, images
+
+
+def xraydar_findings(r: dict | None) -> list[dict]:
+    """X-Raydar's 37 findings with the official 0.5 threshold and urgency level, labelled with the findings gate."""
+    if not r:
+        return []
+    from ..models import xraydar
+    from .multi import gate_status
+
+    g = gate_status("x-raydar", "findings")
+    out = []
+    for f in r["findings"]:
+        level = xraydar.URGENCY_LEVEL[xraydar.FINDINGS.index(f["name"]) + 1]
+        out.append({"name": f["name"], "score": f["score"], "threshold": xraydar.THRESHOLD,
+                    "flag": f["score"] > xraydar.THRESHOLD, "urgency": xraydar.URGENCY_TEXT[level],
+                    "model": "x-raydar", "validated": g["validated"], "gates": g})
+    return out
 
 
 def compose(verified, tb_call, quality, parts, unsupported, tb_primary, trace) -> str:

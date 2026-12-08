@@ -2095,9 +2095,314 @@
     "accuracy": 0.50625,
     "meets_who_minimal": false
    }
+  },
+  "medgemma_26b-q4": {
+   "label": "MedGemma 2 (26b-q4)",
+   "coverage": "160/160",
+   "n": 160,
+   "positives": 79,
+   "auc": 0.5126582278481012,
+   "auc_ci": [
+    0.5,
+    0.5316455696202531
+   ],
+   "spec_at_90_sens": 0.0,
+   "spec_at_95_sens": 0.0,
+   "roc": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     0.0,
+     0.0253
+    ],
+    [
+     1.0,
+     1.0
+    ]
+   ],
+   "at_threshold": {
+    "threshold": 0.5,
+    "tp": 0,
+    "fn": 79,
+    "tn": 81,
+    "fp": 0,
+    "sensitivity": 0.0,
+    "sensitivity_ci": [
+     0.0,
+     0.04637283683559951
+    ],
+    "specificity": 1.0,
+    "specificity_ci": [
+     0.954720325877871,
+     0.9999999999999999
+    ],
+    "ppv": NaN,
+    "npv": 0.50625,
+    "accuracy": 0.50625,
+    "meets_who_minimal": false
+   },
+   "model": "medgemma-2-26b",
+   "prompt": "You are screening chest radiographs for pulmonary tuberculosis. Look at this chest X-ray. Does it show radiographic features of pulmonary tuberculosis (active or prior), such as upper-zone opacities, cavitation, nodular or fibrotic change, hilar lymphadenopathy, pleural effusion or a miliary pattern? Give your likelihood that this patient has TB-related abnormality on this image.",
+   "examples_missed": [
+    {
+     "file": "CHNCXR_0403_1.png",
+     "said": "The image shows a right upper lobe opacity with possible cavitation, which is a classic radiographic feature of active pulmonary tuberculosis. The presence of these features makes the likelihood of TB"
+    },
+    {
+     "file": "CHNCXR_0340_1.png",
+     "said": "The chest X-ray appears normal. There are no visible upper-zone opacities, cavitary lesions, nodules, fibrotic changes, hilar lymphadenopathy, pleural effusions, or miliary patterns suggestive of pulm"
+    },
+    {
+     "file": "CHNCXR_0411_1.png",
+     "said": "The chest X-ray appears normal. There are no visible upper-zone opacities, cavitary lesions, nodules, fibrotic changes, hilar lymphadenopathy, pleural effusions, or miliary patterns suggestive of pulm"
+    },
+    {
+     "file": "CHNCXR_0386_1.png",
+     "said": "The chest X-ray appears normal. There are no radiographic features of active or prior pulmonary tuberculosis, such as upper-zone opacities, cavitation, nodular or fibrotic changes, hilar lymphadenopat"
+    },
+    {
+     "file": "CHNCXR_0352_1.png",
+     "said": "The chest X-ray appears normal. There are no visible opacities, cavitations, nodules, fibrotic changes, hilar lymphadenopathy, pleural effusions, or miliary patterns suggestive of pulmonary tuberculos"
+    }
+   ]
+  },
+  "medgemma_1.5-4b-q4": {
+   "label": "MedGemma 2 (1.5-4b-q4)",
+   "coverage": "160/160",
+   "n": 160,
+   "positives": 79,
+   "auc": 0.5,
+   "auc_ci": [
+    0.5,
+    0.5
+   ],
+   "spec_at_90_sens": 0.0,
+   "spec_at_95_sens": 0.0,
+   "roc": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     1.0,
+     1.0
+    ]
+   ],
+   "at_threshold": {
+    "threshold": 0.5,
+    "tp": 0,
+    "fn": 79,
+    "tn": 81,
+    "fp": 0,
+    "sensitivity": 0.0,
+    "sensitivity_ci": [
+     0.0,
+     0.04637283683559951
+    ],
+    "specificity": 1.0,
+    "specificity_ci": [
+     0.954720325877871,
+     0.9999999999999999
+    ],
+    "ppv": NaN,
+    "npv": 0.50625,
+    "accuracy": 0.50625,
+    "meets_who_minimal": false
+   },
+   "model": "medgemma-1.5-4b",
+   "prompt": "You are screening chest radiographs for pulmonary tuberculosis. Look at this chest X-ray. Does it show radiographic features of pulmonary tuberculosis (active or prior), such as upper-zone opacities, cavitation, nodular or fibrotic change, hilar lymphadenopathy, pleural effusion or a miliary pattern? Give your likelihood that this patient has TB-related abnormality on this image.",
+   "examples_missed": [
+    {
+     "file": "CHNCXR_0403_1.png",
+     "said": "No clear radiographic features of active or prior pulmonary tuberculosis are evident on this chest X-ray. There are some patchy opacities in the upper lung zones, but these could be due to other cause"
+    },
+    {
+     "file": "CHNCXR_0340_1.png",
+     "said": "No clear radiographic features of active or prior pulmonary tuberculosis are evident on this chest X-ray. The lungs appear relatively clear, and there are no specific findings like upper-zone opacitie"
+    },
+    {
+     "file": "CHNCXR_0411_1.png",
+     "said": "No clear radiographic features of active or prior pulmonary tuberculosis are evident on this chest X-ray. The lungs appear relatively clear, and there is no evidence of upper-zone opacities, cavitatio"
+    },
+    {
+     "file": "CHNCXR_0386_1.png",
+     "said": "No clear radiographic features of active or prior pulmonary tuberculosis are evident on this chest X-ray. The lungs appear relatively clear, and there is no evidence of upper-zone opacities, cavitatio"
+    },
+    {
+     "file": "CHNCXR_0352_1.png",
+     "said": "No clear radiographic features of active or prior pulmonary tuberculosis are evident on this chest X-ray. The lungs appear relatively clear, and there are no specific findings like upper zone opacitie"
+    }
+   ]
+  },
+  "medgemma_e4b-q4": {
+   "label": "MedGemma 2 (e4b-q4)",
+   "coverage": "160/160",
+   "n": 160,
+   "positives": 79,
+   "auc": 0.5,
+   "auc_ci": [
+    0.5,
+    0.5
+   ],
+   "spec_at_90_sens": 0.0,
+   "spec_at_95_sens": 0.0,
+   "roc": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     1.0,
+     1.0
+    ]
+   ],
+   "at_threshold": {
+    "threshold": 0.5,
+    "tp": 0,
+    "fn": 79,
+    "tn": 81,
+    "fp": 0,
+    "sensitivity": 0.0,
+    "sensitivity_ci": [
+     0.0,
+     0.04637283683559951
+    ],
+    "specificity": 1.0,
+    "specificity_ci": [
+     0.954720325877871,
+     0.9999999999999999
+    ],
+    "ppv": NaN,
+    "npv": 0.50625,
+    "accuracy": 0.50625,
+    "meets_who_minimal": false
+   },
+   "model": "medgemma-2-e4b",
+   "prompt": "You are screening chest radiographs for pulmonary tuberculosis. Look at this chest X-ray. Does it show radiographic features of pulmonary tuberculosis (active or prior), such as upper-zone opacities, cavitation, nodular or fibrotic change, hilar lymphadenopathy, pleural effusion or a miliary pattern? Give your likelihood that this patient has TB-related abnormality on this image.",
+   "examples_missed": [
+    {
+     "file": "CHNCXR_0403_1.png",
+     "said": "No obvious radiographic features of pulmonary tuberculosis are present in this chest X-ray."
+    },
+    {
+     "file": "CHNCXR_0340_1.png",
+     "said": "No obvious radiographic features of pulmonary tuberculosis are present in this chest X-ray."
+    },
+    {
+     "file": "CHNCXR_0411_1.png",
+     "said": "No obvious radiographic features of pulmonary tuberculosis are present in this chest X-ray."
+    },
+    {
+     "file": "CHNCXR_0386_1.png",
+     "said": "No obvious radiographic features of pulmonary tuberculosis are present in this chest X-ray."
+    },
+    {
+     "file": "CHNCXR_0352_1.png",
+     "said": "No obvious radiographic features of pulmonary tuberculosis are present in this chest X-ray."
+    }
+   ]
+  },
+  "xraydar_cxr14": {
+   "label": "X-Raydar CV (XNet38MS, 299/512/1024 Inception v3 ensemble)",
+   "benchmark": "cxr14",
+   "n": 6000,
+   "auc": 0.7906,
+   "gate_metrics": {
+    "standard": {
+     "test_auc": 0.7906,
+     "external_auc": 0.7906
+    }
+   }
+  },
+  "xrv_dn121_cxr14": {
+   "label": "TorchXRayVision densenet121-res224-all",
+   "benchmark": "cxr14",
+   "n": 6000,
+   "auc": 0.7276,
+   "gate_metrics": {
+    "standard": {
+     "test_auc": 0.7276
+    }
+   }
+  },
+  "xrv_rn50_cxr14": {
+   "label": "TorchXRayVision resnet50-res512-all",
+   "benchmark": "cxr14",
+   "n": 6000,
+   "auc": 0.8179,
+   "gate_metrics": {
+    "standard": {
+     "test_auc": 0.8179
+    }
+   }
+  },
+  "ich_ianpan_cq500": {
+   "label": "CT head haemorrhage detector (ianpan) on CQ500",
+   "benchmark": "cq500",
+   "n": 488,
+   "positives": 205,
+   "auc": 0.9824,
+   "auc_ci": [
+    0.9728,
+    0.9903
+   ],
+   "gate_metrics": {
+    "standard": {
+     "external_auc": 0.9824,
+     "external_sensitivity": 0.8676,
+     "external_specificity": 0.9683
+    },
+    "high_sensitivity": {
+     "external_auc": 0.9824,
+     "external_sensitivity": 0.9779,
+     "external_specificity": 0.8201
+    }
+   }
+  },
+  "fracture_head_raddino": {
+   "label": "CarePlix fracture head \u00b7 microsoft/rad-dino",
+   "benchmark": "fracatlas",
+   "n": 817,
+   "positives": 143,
+   "auc": 0.8856,
+   "auc_ci": [
+    0.8519,
+    0.9159
+   ],
+   "gate_metrics": {
+    "standard": {
+     "test_auc": 0.8856,
+     "test_sensitivity": 0.9301,
+     "test_specificity": 0.5104
+    },
+    "high_sensitivity": {
+     "test_auc": 0.8856,
+     "test_sensitivity": 0.965,
+     "test_specificity": 0.3442
+    }
+   }
+  },
+  "monai_nodule_luna16": {
+   "label": "MONAI lung nodule detector on LUNA16 subset0",
+   "benchmark": "luna16",
+   "n": 89,
+   "positives": 112,
+   "cpm": 0.9196,
+   "cpm_ci": [
+    0.8696,
+    0.9664
+   ],
+   "gate_metrics": {
+    "standard": {
+     "external_cpm": 0.9196,
+     "external_sensitivity_at_1fp": 0.9286
+    }
+   }
   }
  },
- "generated_at": "2026-12-07T21:34:16+00:00",
+ "generated_at": "2026-12-07T22:56:24+00:00",
  "test_set": {
   "n": 160,
   "tb": 79,
@@ -2123,5 +2428,1499 @@
   "test": 160,
   "n_images": 800,
   "n_tb": 394
- }
+ },
+ "benchmarks": {
+  "cxr14": {
+   "module": "chest_xray",
+   "title": "Chest X-ray findings (qXR class)",
+   "benchmark": "NIH ChestX-ray14 official test split, 14-label multi-finding AUC",
+   "dataset": {
+    "name": "NIH ChestX-ray14 official test split",
+    "n": 6000,
+    "patients": 1491,
+    "note": "stratified random subset of the official test split"
+   },
+   "engines": {
+    "xraydar": {
+     "title": "X-Raydar CV (XNet38MS, 299/512/1024 Inception v3 ensemble)",
+     "mean_auc": 0.7906,
+     "licence": "Warwick X-Raydar licence: academic research and non-clinical, non-commercial evaluation only; 'research towards developing products for sale' counts as commercial use. Commercial licence: Warwick Ventures.",
+     "training_data": "~2.5M studies from six UK NHS hospitals (no NIH data): CXR14 is external.",
+     "any_abnormality_auc": 0.7291,
+     "seconds_per_image": 7.56
+    },
+    "xrv_dn121": {
+     "title": "TorchXRayVision densenet121-res224-all",
+     "mean_auc": 0.7276,
+     "licence": "Code Apache-2.0; weights licence not stated by the authors.",
+     "training_data": "NIH ChestX-ray14 + PadChest, CheXpert, MIMIC-CXR, Google, OpenI, Kaggle, RSNA. XRV used its own random NIH split, so official test images may be in training: optimistic on CXR14.",
+     "any_abnormality_auc": 0.7049,
+     "seconds_per_image": 0.205
+    },
+    "xrv_rn50": {
+     "title": "TorchXRayVision resnet50-res512-all",
+     "mean_auc": 0.8179,
+     "licence": "Code Apache-2.0; weights licence not stated by the authors.",
+     "training_data": "PadChest, NIH ChestX-ray14, RSNA, SIIM, VinDr-CXR. Includes NIH with XRV's own split: optimistic on CXR14.",
+     "any_abnormality_auc": 0.7365,
+     "seconds_per_image": 1.336
+    }
+   },
+   "headline": {
+    "metric": "mean AUC over 14 findings",
+    "careplix": "xraydar",
+    "value": 0.7906
+   },
+   "table": [
+    {
+     "finding": "Atelectasis",
+     "positives": 772,
+     "xraydar": {
+      "auc": 0.7766,
+      "auc_ci": [
+       0.7597,
+       0.7924
+      ],
+      "proxy": false
+     },
+     "xrv_dn121": {
+      "auc": 0.7294,
+      "auc_ci": [
+       0.7112,
+       0.7471
+      ],
+      "proxy": false
+     },
+     "xrv_rn50": {
+      "auc": 0.761,
+      "auc_ci": [
+       0.7434,
+       0.7787
+      ],
+      "proxy": false
+     }
+    },
+    {
+     "finding": "Cardiomegaly",
+     "positives": 254,
+     "xraydar": {
+      "auc": 0.8745,
+      "auc_ci": [
+       0.8523,
+       0.8953
+      ],
+      "proxy": false
+     },
+     "xrv_dn121": {
+      "auc": 0.8442,
+      "auc_ci": [
+       0.8175,
+       0.8667
+      ],
+      "proxy": false
+     },
+     "xrv_rn50": {
+      "auc": 0.895,
+      "auc_ci": [
+       0.8751,
+       0.9129
+      ],
+      "proxy": false
+     }
+    },
+    {
+     "finding": "Effusion",
+     "positives": 1098,
+     "xraydar": {
+      "auc": 0.8096,
+      "auc_ci": [
+       0.7967,
+       0.8222
+      ],
+      "proxy": false
+     },
+     "xrv_dn121": {
+      "auc": 0.7801,
+      "auc_ci": [
+       0.7666,
+       0.794
+      ],
+      "proxy": false
+     },
+     "xrv_rn50": {
+      "auc": 0.8262,
+      "auc_ci": [
+       0.8136,
+       0.8389
+      ],
+      "proxy": false
+     }
+    },
+    {
+     "finding": "Infiltration",
+     "positives": 1395,
+     "xraydar": {
+      "auc": 0.7079,
+      "auc_ci": [
+       0.6929,
+       0.7231
+      ],
+      "proxy": true
+     },
+     "xrv_dn121": {
+      "auc": 0.6658,
+      "auc_ci": [
+       0.65,
+       0.6818
+      ],
+      "proxy": false
+     },
+     "xrv_rn50": {
+      "auc": 0.7153,
+      "auc_ci": [
+       0.7006,
+       0.7295
+      ],
+      "proxy": false
+     }
+    },
+    {
+     "finding": "Mass",
+     "positives": 401,
+     "xraydar": {
+      "auc": 0.8211,
+      "auc_ci": [
+       0.8007,
+       0.8413
+      ],
+      "proxy": true
+     },
+     "xrv_dn121": {
+      "auc": 0.7491,
+      "auc_ci": [
+       0.7238,
+       0.7733
+      ],
+      "proxy": false
+     },
+     "xrv_rn50": {
+      "auc": 0.8133,
+      "auc_ci": [
+       0.7908,
+       0.8349
+      ],
+      "proxy": false
+     }
+    },
+    {
+     "finding": "Nodule",
+     "positives": 389,
+     "xraydar": {
+      "auc": 0.7647,
+      "auc_ci": [
+       0.7398,
+       0.7881
+      ],
+      "proxy": true
+     },
+     "xrv_dn121": {
+      "auc": 0.6531,
+      "auc_ci": [
+       0.6216,
+       0.6829
+      ],
+      "proxy": false
+     },
+     "xrv_rn50": {
+      "auc": 0.7722,
+      "auc_ci": [
+       0.7477,
+       0.7969
+      ],
+      "proxy": false
+     }
+    },
+    {
+     "finding": "Pneumonia",
+     "positives": 132,
+     "xraydar": {
+      "auc": 0.717,
+      "auc_ci": [
+       0.6721,
+       0.7605
+      ],
+      "proxy": true
+     },
+     "xrv_dn121": {
+      "auc": 0.6542,
+      "auc_ci": [
+       0.6081,
+       0.6995
+      ],
+      "proxy": false
+     },
+     "xrv_rn50": {
+      "auc": 0.688,
+      "auc_ci": [
+       0.6409,
+       0.7326
+      ],
+      "proxy": false
+     }
+    },
+    {
+     "finding": "Pneumothorax",
+     "positives": 641,
+     "xraydar": {
+      "auc": 0.893,
+      "auc_ci": [
+       0.8814,
+       0.9043
+      ],
+      "proxy": false
+     },
+     "xrv_dn121": {
+      "auc": 0.6621,
+      "auc_ci": [
+       0.6436,
+       0.6807
+      ],
+      "proxy": false
+     },
+     "xrv_rn50": {
+      "auc": 0.8891,
+      "auc_ci": [
+       0.8763,
+       0.9016
+      ],
+      "proxy": false
+     }
+    },
+    {
+     "finding": "Consolidation",
+     "positives": 440,
+     "xraydar": {
+      "auc": 0.7324,
+      "auc_ci": [
+       0.7128,
+       0.7516
+      ],
+      "proxy": false
+     },
+     "xrv_dn121": {
+      "auc": 0.7038,
+      "auc_ci": [
+       0.6829,
+       0.7255
+      ],
+      "proxy": false
+     },
+     "xrv_rn50": {
+      "auc": 0.7551,
+      "auc_ci": [
+       0.7346,
+       0.7745
+      ],
+      "proxy": false
+     }
+    },
+    {
+     "finding": "Edema",
+     "positives": 203,
+     "xraydar": {
+      "auc": 0.7161,
+      "auc_ci": [
+       0.6859,
+       0.7446
+      ],
+      "proxy": true
+     },
+     "xrv_dn121": {
+      "auc": 0.7674,
+      "auc_ci": [
+       0.7369,
+       0.7948
+      ],
+      "proxy": false
+     },
+     "xrv_rn50": {
+      "auc": 0.8599,
+      "auc_ci": [
+       0.8354,
+       0.881
+      ],
+      "proxy": false
+     }
+    },
+    {
+     "finding": "Emphysema",
+     "positives": 258,
+     "xraydar": {
+      "auc": 0.8061,
+      "auc_ci": [
+       0.785,
+       0.826
+      ],
+      "proxy": false
+     },
+     "xrv_dn121": {
+      "auc": 0.6189,
+      "auc_ci": [
+       0.587,
+       0.6515
+      ],
+      "proxy": false
+     },
+     "xrv_rn50": {
+      "auc": 0.9255,
+      "auc_ci": [
+       0.9077,
+       0.941
+      ],
+      "proxy": false
+     }
+    },
+    {
+     "finding": "Fibrosis",
+     "positives": 102,
+     "xraydar": {
+      "auc": 0.7071,
+      "auc_ci": [
+       0.6536,
+       0.7581
+      ],
+      "proxy": true
+     },
+     "xrv_dn121": {
+      "auc": 0.7246,
+      "auc_ci": [
+       0.6789,
+       0.7662
+      ],
+      "proxy": false
+     },
+     "xrv_rn50": {
+      "auc": 0.8629,
+      "auc_ci": [
+       0.833,
+       0.8917
+      ],
+      "proxy": false
+     }
+    },
+    {
+     "finding": "Pleural Thickening",
+     "positives": 272,
+     "xraydar": {
+      "auc": 0.7947,
+      "auc_ci": [
+       0.7669,
+       0.8208
+      ],
+      "proxy": true
+     },
+     "xrv_dn121": {
+      "auc": 0.7138,
+      "auc_ci": [
+       0.6823,
+       0.7419
+      ],
+      "proxy": false
+     },
+     "xrv_rn50": {
+      "auc": 0.7728,
+      "auc_ci": [
+       0.7452,
+       0.799
+      ],
+      "proxy": false
+     }
+    },
+    {
+     "finding": "Hernia",
+     "positives": 20,
+     "xraydar": {
+      "auc": 0.9472,
+      "auc_ci": [
+       0.8517,
+       0.9988
+      ],
+      "proxy": false
+     },
+     "xrv_dn121": {
+      "auc": 0.9194,
+      "auc_ci": [
+       0.8258,
+       0.997
+      ],
+      "proxy": false
+     },
+     "xrv_rn50": {
+      "auc": 0.914,
+      "auc_ci": [
+       0.8029,
+       0.9896
+      ],
+      "proxy": false
+     }
+    }
+   ],
+   "comparator": {
+    "name": "Qure.ai qXR",
+    "published": "No CXR14 result published by Qure.ai; qXR peer-reviewed studies use private sets."
+   },
+   "caveats": [
+    "CXR14 labels were mined from radiology reports with NLP (estimated >90% label accuracy overall but noisier for some labels, e.g. Infiltration, Pneumonia, Pleural_Thickening); several studies found many labels disagree with image review. AUCs measure agreement with these labels, not with ground truth.",
+    "TorchXRayVision densenet121-res224-all and resnet50-res512-all were trained on NIH ChestX-ray14 using XRV's own random patient split, not the official test_list.txt split, so some official test images may have been training images: their CXR14 AUCs are optimistic and not an external validation.",
+    "X-Raydar was trained only on UK NHS data, so CXR14 is an external test set for it. Its label set differs from CXR14: Infiltration, Mass, Nodule, Pneumonia, Edema, Fibrosis and Pleural_Thickening are scored with the nearest X-Raydar finding(s) (see mapping, kind = proxy), which disadvantages it on those labels.",
+    "MedSigLIP is zero-shot (prompt similarity, no CXR14 training). Its scores depend on prompt wording; 8 of the 14 pairs are benchmark-only prompts that the product does not use.",
+    "NIH PNGs are 8-bit, 1024 x 1024, already windowed. X-Raydar's official pipeline starts from DICOM; here its normalisation and mask-crop run on the PNG pixels (identical output to the official code on the same pixels).",
+    "AUC is threshold-free; no operating point, sensitivity or specificity is claimed here.",
+    "Research benchmark only. Not for clinical use."
+   ],
+   "display": {
+    "columns": [
+     "Finding \u00b7 positives",
+     "X-Raydar CV",
+     "TorchXRayVision resnet50-res512-all",
+     "TorchXRayVision densenet121-res224-all"
+    ],
+    "rows": [
+     [
+      "Atelectasis \u00b7 772",
+      "0.777 \u2605",
+      "0.761",
+      "0.729"
+     ],
+     [
+      "Cardiomegaly \u00b7 254",
+      "0.875",
+      "0.895 \u2605",
+      "0.844"
+     ],
+     [
+      "Effusion \u00b7 1098",
+      "0.810",
+      "0.826 \u2605",
+      "0.780"
+     ],
+     [
+      "Infiltration \u00b7 1395",
+      "0.708\u1d56",
+      "0.715 \u2605",
+      "0.666"
+     ],
+     [
+      "Mass \u00b7 401",
+      "0.821\u1d56 \u2605",
+      "0.813",
+      "0.749"
+     ],
+     [
+      "Nodule \u00b7 389",
+      "0.765\u1d56",
+      "0.772 \u2605",
+      "0.653"
+     ],
+     [
+      "Pneumonia \u00b7 132",
+      "0.717\u1d56 \u2605",
+      "0.688",
+      "0.654"
+     ],
+     [
+      "Pneumothorax \u00b7 641",
+      "0.893 \u2605",
+      "0.889",
+      "0.662"
+     ],
+     [
+      "Consolidation \u00b7 440",
+      "0.732",
+      "0.755 \u2605",
+      "0.704"
+     ],
+     [
+      "Edema \u00b7 203",
+      "0.716\u1d56",
+      "0.860 \u2605",
+      "0.767"
+     ],
+     [
+      "Emphysema \u00b7 258",
+      "0.806",
+      "0.925 \u2605",
+      "0.619"
+     ],
+     [
+      "Fibrosis \u00b7 102",
+      "0.707\u1d56",
+      "0.863 \u2605",
+      "0.725"
+     ],
+     [
+      "Pleural Thickening \u00b7 272",
+      "0.795\u1d56 \u2605",
+      "0.773",
+      "0.714"
+     ],
+     [
+      "Hernia \u00b7 20",
+      "0.947 \u2605",
+      "0.914",
+      "0.919"
+     ],
+     [
+      "Mean of 14",
+      "0.791",
+      "0.818",
+      "0.728"
+     ]
+    ],
+    "footnote": "AUC per finding; \u2605 best engine; \u1d56 X-Raydar scored with its nearest finding (proxy). TorchXRayVision models were trained on NIH data, so their numbers are optimistic; CXR14 is external for X-Raydar."
+   },
+   "source_file": "training/eval/benchmarks/cxr14.json"
+  },
+  "cq500": {
+   "module": "head_ct",
+   "title": "Head CT haemorrhage (qER class)",
+   "benchmark": "CQ500 head CT (Qure.ai), CarePlix head_ct module vs Qure qER",
+   "dataset": {
+    "name": "CQ500 (Qure.ai / CARING)",
+    "n": 488,
+    "positives": 205,
+    "licence": "CC BY-NC-SA 4.0",
+    "note": "325 test studies for sensitivity/specificity; thresholds set on 163 development studies"
+   },
+   "headline": {
+    "metric": "AUC, any intracranial haemorrhage",
+    "careplix": "ich-ianpan",
+    "value": 0.9824,
+    "comparator_value": 0.9419
+   },
+   "operating_point": "high_sensitivity: sensitivity >= 0.95 on CQ500 development split (163 of 488 studies, seed 2018)",
+   "operating_points": {
+    "standard": {
+     "dev_target_sensitivity": 0.9,
+     "thresholds": {
+      "any": 0.844933,
+      "intraparenchymal": 0.098282,
+      "intraventricular": 0.967274,
+      "subdural": 0.870473,
+      "epidural": 0.043704,
+      "subarachnoid": 0.636958
+     }
+    },
+    "high_sensitivity": {
+     "dev_target_sensitivity": 0.95,
+     "thresholds": {
+      "any": 0.087127,
+      "intraparenchymal": 0.029885,
+      "intraventricular": 0.927537,
+      "subdural": 0.063775,
+      "epidural": 0.043704,
+      "subarachnoid": 0.395012
+     }
+    }
+   },
+   "table": [
+    {
+     "finding": "Intracranial haemorrhage (any)",
+     "positives": 205,
+     "n": 488,
+     "qure_qer": {
+      "auc": 0.9419,
+      "auc_ci": [
+       0.9187,
+       0.9651
+      ],
+      "sens": 0.9463,
+      "spec": 0.7098,
+      "n": 491
+     },
+     "careplix": {
+      "auc": 0.9824,
+      "auc_ci": [
+       0.9728,
+       0.9903
+      ],
+      "n": 488,
+      "test_sens": 0.9779,
+      "test_sens_ci": [
+       0.9372,
+       0.9925
+      ],
+      "test_spec": 0.8201,
+      "test_spec_ci": [
+       0.7591,
+       0.8683
+      ],
+      "test_n": 325,
+      "threshold": 0.087127
+     }
+    },
+    {
+     "finding": "Intraparenchymal",
+     "positives": 134,
+     "n": 488,
+     "qure_qer": {
+      "auc": 0.9544,
+      "auc_ci": [
+       0.9293,
+       0.9795
+      ],
+      "sens": 0.9478,
+      "spec": 0.8123,
+      "n": 491
+     },
+     "careplix": {
+      "auc": 0.9788,
+      "auc_ci": [
+       0.9672,
+       0.9883
+      ],
+      "n": 488,
+      "test_sens": 1.0,
+      "test_sens_ci": [
+       0.9582,
+       1.0
+      ],
+      "test_spec": 0.7595,
+      "test_spec_ci": [
+       0.7012,
+       0.8095
+      ],
+      "test_n": 325,
+      "threshold": 0.029885
+     }
+    },
+    {
+     "finding": "Intraventricular",
+     "positives": 28,
+     "n": 488,
+     "qure_qer": {
+      "auc": 0.931,
+      "auc_ci": [
+       0.8654,
+       0.9965
+      ],
+      "sens": 0.9286,
+      "spec": 0.6652,
+      "n": 491
+     },
+     "careplix": {
+      "auc": 0.9926,
+      "auc_ci": [
+       0.9855,
+       0.9977
+      ],
+      "n": 488,
+      "test_sens": 0.7778,
+      "test_sens_ci": [
+       0.5478,
+       0.91
+      ],
+      "test_spec": 0.9935,
+      "test_spec_ci": [
+       0.9766,
+       0.9982
+      ],
+      "test_n": 325,
+      "threshold": 0.927537
+     }
+    },
+    {
+     "finding": "Subdural",
+     "positives": 53,
+     "n": 488,
+     "qure_qer": {
+      "auc": 0.9521,
+      "auc_ci": [
+       0.9117,
+       0.9925
+      ],
+      "sens": 0.9434,
+      "spec": 0.7215,
+      "n": 491
+     },
+     "careplix": {
+      "auc": 0.9684,
+      "auc_ci": [
+       0.946,
+       0.9853
+      ],
+      "n": 488,
+      "test_sens": 0.9706,
+      "test_sens_ci": [
+       0.8508,
+       0.9948
+      ],
+      "test_spec": 0.7663,
+      "test_spec_ci": [
+       0.7144,
+       0.8113
+      ],
+      "test_n": 325,
+      "threshold": 0.063775
+     }
+    },
+    {
+     "finding": "Extradural / epidural",
+     "positives": 13,
+     "n": 488,
+     "qure_qer": {
+      "auc": 0.9731,
+      "auc_ci": [
+       0.9113,
+       1.0
+      ],
+      "sens": 0.9231,
+      "spec": 0.8828,
+      "n": 491
+     },
+     "careplix": {
+      "auc": 0.994,
+      "auc_ci": [
+       0.9864,
+       0.9989
+      ],
+      "n": 488,
+      "test_sens": 0.8889,
+      "test_sens_ci": [
+       0.565,
+       0.9801
+      ],
+      "test_spec": 0.981,
+      "test_spec_ci": [
+       0.9592,
+       0.9913
+      ],
+      "test_n": 325,
+      "threshold": 0.043704
+     }
+    },
+    {
+     "finding": "Subarachnoid",
+     "positives": 60,
+     "n": 488,
+     "qure_qer": {
+      "auc": 0.9574,
+      "auc_ci": [
+       0.9214,
+       0.9934
+      ],
+      "sens": 0.9167,
+      "spec": 0.8654,
+      "n": 491
+     },
+     "careplix": {
+      "auc": 0.9757,
+      "auc_ci": [
+       0.9428,
+       0.9942
+      ],
+      "n": 488,
+      "test_sens": 0.95,
+      "test_sens_ci": [
+       0.835,
+       0.9862
+      ],
+      "test_spec": 0.9158,
+      "test_spec_ci": [
+       0.8778,
+       0.9428
+      ],
+      "test_n": 325,
+      "threshold": 0.395012
+     }
+    },
+    {
+     "finding": "Calvarial fracture",
+     "positives": 34,
+     "n": 488,
+     "qure_qer": {
+      "auc": 0.9624,
+      "auc_ci": [
+       0.9204,
+       1.0
+      ],
+      "sens": 0.9487,
+      "spec": 0.8606,
+      "n": 491
+     },
+     "careplix": null,
+     "note": "no CarePlix model yet"
+    },
+    {
+     "finding": "Midline shift",
+     "positives": 65,
+     "n": 488,
+     "qure_qer": {
+      "auc": 0.9697,
+      "auc_ci": [
+       0.9403,
+       0.9991
+      ],
+      "sens": 0.9385,
+      "spec": 0.8944,
+      "n": 491
+     },
+     "careplix": null,
+     "note": "no CarePlix model yet"
+    },
+    {
+     "finding": "Mass effect",
+     "positives": 127,
+     "n": 488,
+     "qure_qer": {
+      "auc": 0.9216,
+      "auc_ci": [
+       0.8883,
+       0.9548
+      ],
+      "sens": 0.9055,
+      "spec": 0.7335,
+      "n": 491
+     },
+     "careplix": null,
+     "note": "no CarePlix model yet"
+    }
+   ],
+   "comparator": {
+    "name": "Qure.ai qER",
+    "published": "Chilamkurthy S, Ghosh R, Tanamala S, et al. Deep learning algorithms for detection of critical findings in head CT scans: a retrospective study. Lancet 2018;392(10162):2388-96. doi:10.1016/S0140-6736(18)31645-3 (Table 4b in arXiv:1803.05854v2)"
+   },
+   "timing": {
+    "benchmark_run": {
+     "how": "full CQ500 pass as 6 single-thread processes (first 18 studies: 2 processes x 3 threads) on a shared 16-vCPU VM at load ~25-46, so these are roughly 1-thread times under heavy contention",
+     "cpu_model": "Intel(R) Xeon(R) CPU @ 2.80GHz",
+     "ich_model_seconds_1_thread": {
+      "median": 129.05,
+      "mean": 135.54,
+      "p90": 189.5
+     },
+     "native_5mm_median": 129.1,
+     "thin_averaged_median": 126.06,
+     "dicom_load_seconds_median": 0.74,
+     "slabs_per_scan_median": 32.0
+    },
+    "service_path": {
+     "how": "one process, 4 torch threads, same shared VM (load ~37 on 16 vCPU): series zip bytes -> load_zip -> head.analyze (bleed volume off), model already loaded",
+     "n": 6,
+     "total_seconds_median": 37.7,
+     "total_seconds_max": 49.0,
+     "analyze_seconds_median": 34.0,
+     "load_seconds_median": 1.3,
+     "slices_median": 34.0
+    }
+   },
+   "failed": [
+    {
+     "scan": "CQ500-CT-120",
+     "error": "ValueError: archive missing or corrupt (no zip central directory)"
+    },
+    {
+     "scan": "CQ500-CT-163",
+     "error": "ValueError: no non-contrast soft-kernel axial series"
+    },
+    {
+     "scan": "CQ500-CT-336",
+     "error": "ValueError: no non-contrast soft-kernel axial series"
+    }
+   ],
+   "caveats": [
+    "CQ500 is used for validation only; the ICH model was trained on RSNA 2019 data, never on CQ500.",
+    "Thresholds were chosen on a held-out third of CQ500; sensitivity/specificity are reported on the other two thirds (Qure picked their operating points on the full CQ500 ROC, so their sens/spec are optimistic by construction). AUCs are threshold-free and reported on all evaluated studies.",
+    "Qure's numbers are as published (2018, their own evaluation); ours are measured here. Same studies and same majority-vote reference, but different series handling and possibly different excluded studies.",
+    "Small positive counts (epidural 13, intraventricular 28) give wide CIs; the dev-split thresholds rest on 4 (epidural), 10 (intraventricular) and 19 (subdural) development positives. At the standard point (>= 0.90 dev sensitivity) they transferred poorly for intraventricular and subdural (test sensitivity ~0.71-0.72). The high_sensitivity point (>= 0.95 dev sensitivity, the product's declared triage point, the same rule the TB heads use) was added after those test results had been seen, so it is post-hoc; neither set was tuned on the test split. A production operating point needs a larger development set (e.g. RSNA validation or local data).",
+    "3 of 491 studies could not be scored and are excluded (all three ICH-negative by majority): CQ500-CT-120 (upstream zip truncated), CQ500-CT-163 (4 images only), CQ500-CT-336 (post-contrast series only). Qure's figures are on all 491.",
+    "463 studies used a native ~5 mm series; 25 had only a thin plain series, averaged into ~5 mm slabs. A paired thin-vs-native consistency check was not run (shared-VM CPU budget).",
+    "CQ500 chronic bleeds count as positive (paper's definition); the RSNA-trained model may treat them differently.",
+    "Calvarial fracture, midline shift and mass effect: no CarePlix model yet.",
+    "Research prototype, not a medical device; not validated prospectively."
+   ],
+   "display": {
+    "columns": [
+     "Finding \u00b7 positives",
+     "CarePlix AUC",
+     "Qure qER AUC",
+     "CarePlix sens / spec",
+     "Qure qER sens / spec"
+    ],
+    "rows": [
+     [
+      "Intracranial haemorrhage (any) \u00b7 205",
+      "0.982 (0.973\u20130.990)",
+      "0.942 (0.919\u20130.965)",
+      "97.8% / 82.0%",
+      "94.6% / 71.0%"
+     ],
+     [
+      "Intraparenchymal \u00b7 134",
+      "0.979 (0.967\u20130.988)",
+      "0.954 (0.929\u20130.980)",
+      "100.0% / 75.9%",
+      "94.8% / 81.2%"
+     ],
+     [
+      "Intraventricular \u00b7 28",
+      "0.993 (0.986\u20130.998)",
+      "0.931 (0.865\u20130.997)",
+      "77.8% / 99.4%",
+      "92.9% / 66.5%"
+     ],
+     [
+      "Subdural \u00b7 53",
+      "0.968 (0.946\u20130.985)",
+      "0.952 (0.912\u20130.993)",
+      "97.1% / 76.6%",
+      "94.3% / 72.2%"
+     ],
+     [
+      "Extradural / epidural \u00b7 13",
+      "0.994 (0.986\u20130.999)",
+      "0.973 (0.911\u20131.000)",
+      "88.9% / 98.1%",
+      "92.3% / 88.3%"
+     ],
+     [
+      "Subarachnoid \u00b7 60",
+      "0.976 (0.943\u20130.994)",
+      "0.957 (0.921\u20130.993)",
+      "95.0% / 91.6%",
+      "91.7% / 86.5%"
+     ],
+     [
+      "Calvarial fracture \u00b7 34",
+      "no model yet",
+      "0.962 (0.920\u20131.000)",
+      "\u2013",
+      "94.9% / 86.1%"
+     ],
+     [
+      "Midline shift \u00b7 65",
+      "no model yet",
+      "0.970 (0.940\u20130.999)",
+      "\u2013",
+      "93.8% / 89.4%"
+     ],
+     [
+      "Mass effect \u00b7 127",
+      "no model yet",
+      "0.922 (0.888\u20130.955)",
+      "\u2013",
+      "90.5% / 73.4%"
+     ]
+    ],
+    "footnote": "Same CQ500 studies and 3-radiologist majority reference. CarePlix AUC on all evaluated studies; sensitivity/specificity on the held-out two thirds at thresholds set on the other third. Qure's figures are as published (Lancet 2018), with operating points chosen on CQ500 itself."
+   },
+   "source_file": "ct/eval/benchmarks/cq500.json"
+  },
+  "fracatlas": {
+   "module": "msk_xray",
+   "title": "Bone X-ray fractures (qMSK class)",
+   "benchmark": "FracAtlas: image-level fracture detection on musculoskeletal radiographs (+ YOLO localisation)",
+   "dataset": {
+    "name": "FracAtlas v7",
+    "n": 817,
+    "positives": 143,
+    "note": "20% held-out test split"
+   },
+   "headline": {
+    "metric": "AUC, held-out test",
+    "careplix": "fracture_head_raddino",
+    "value": 0.8856
+   },
+   "table": [
+    {
+     "engine": "fracture_head_raddino",
+     "title": "CarePlix fracture head (logistic probe on frozen embeddings)",
+     "auc": 0.8856,
+     "auc_ci": [
+      0.8519,
+      0.9159
+     ],
+     "n": 817,
+     "positives": 143,
+     "standard": {
+      "threshold": 0.1732,
+      "sensitivity": 0.9301,
+      "sensitivity_ci": [
+       0.8761,
+       0.9616
+      ],
+      "specificity": 0.5104,
+      "specificity_ci": [
+       0.4727,
+       0.548
+      ],
+      "ppv": 0.2873,
+      "npv": 0.9718,
+      "tp": 133,
+      "fn": 10,
+      "tn": 344,
+      "fp": 330
+     },
+     "high_sensitivity": {
+      "threshold": 0.0956,
+      "sensitivity": 0.965,
+      "sensitivity_ci": [
+       0.9208,
+       0.985
+      ],
+      "specificity": 0.3442,
+      "specificity_ci": [
+       0.3093,
+       0.3809
+      ],
+      "ppv": 0.2379,
+      "npv": 0.9789,
+      "tp": 138,
+      "fn": 5,
+      "tn": 232,
+      "fp": 442
+     },
+     "by_body_part": {
+      "hand": {
+       "n": 256,
+       "positives": 76,
+       "auc": 0.8085,
+       "auc_ci": [
+        0.7432,
+        0.8686
+       ],
+       "sensitivity": 0.9737,
+       "sensitivity_ci": [
+        0.909,
+        0.9928
+       ],
+       "specificity": 0.1111,
+       "specificity_ci": [
+        0.0731,
+        0.1654
+       ]
+      },
+      "hip": {
+       "n": 36,
+       "positives": 2,
+       "auc": null,
+       "reason": "fewer than 5 fractured or non-fractured images"
+      },
+      "leg": {
+       "n": 425,
+       "positives": 42,
+       "auc": 0.9053,
+       "auc_ci": [
+        0.8359,
+        0.9608
+       ],
+       "sensitivity": 0.8571,
+       "sensitivity_ci": [
+        0.7216,
+        0.9328
+       ],
+       "specificity": 0.6632,
+       "specificity_ci": [
+        0.6144,
+        0.7087
+       ]
+      },
+      "mixed": {
+       "n": 80,
+       "positives": 21,
+       "auc": 0.8265,
+       "auc_ci": [
+        0.7151,
+        0.9225
+       ],
+       "sensitivity": 0.9048,
+       "sensitivity_ci": [
+        0.7109,
+        0.9735
+       ],
+       "specificity": 0.4576,
+       "specificity_ci": [
+        0.337,
+        0.5834
+       ]
+      },
+      "shoulder": {
+       "n": 20,
+       "positives": 2,
+       "auc": null,
+       "reason": "fewer than 5 fractured or non-fractured images"
+      }
+     }
+    },
+    {
+     "engine": "fracture_yolo",
+     "title": "external open detector (not trained on FracAtlas)",
+     "auc": 0.6129,
+     "auc_ci": [
+      0.5619,
+      0.6635
+     ],
+     "n": 817,
+     "positives": 143,
+     "standard": {},
+     "high_sensitivity": {},
+     "by_body_part": {
+      "hand": {
+       "n": 256,
+       "positives": 76,
+       "auc": 0.6401,
+       "auc_ci": [
+        0.5678,
+        0.7134
+       ],
+       "sensitivity": 0.1184,
+       "sensitivity_ci": [
+        0.0636,
+        0.21
+       ],
+       "specificity": 0.9611,
+       "specificity_ci": [
+        0.9219,
+        0.981
+       ]
+      },
+      "hip": {
+       "n": 36,
+       "positives": 2,
+       "auc": null,
+       "reason": "fewer than 5 fractured or non-fractured images"
+      },
+      "leg": {
+       "n": 425,
+       "positives": 42,
+       "auc": 0.6783,
+       "auc_ci": [
+        0.5972,
+        0.7605
+       ],
+       "sensitivity": 0.4048,
+       "sensitivity_ci": [
+        0.2704,
+        0.5551
+       ],
+       "specificity": 0.8146,
+       "specificity_ci": [
+        0.7726,
+        0.8503
+       ]
+      },
+      "mixed": {
+       "n": 80,
+       "positives": 21,
+       "auc": 0.6247,
+       "auc_ci": [
+        0.4899,
+        0.749
+       ],
+       "sensitivity": 0.4762,
+       "sensitivity_ci": [
+        0.2834,
+        0.6763
+       ],
+       "specificity": 0.678,
+       "specificity_ci": [
+        0.551,
+        0.7831
+       ]
+      },
+      "shoulder": {
+       "n": 20,
+       "positives": 2,
+       "auc": null,
+       "reason": "fewer than 5 fractured or non-fractured images"
+      }
+     }
+    }
+   ],
+   "comparison": {
+    "best_head": "fracture_head_raddino",
+    "vs": "fracture_yolo",
+    "n": 817,
+    "auc_difference": 0.2727,
+    "ci": [
+     0.2149,
+     0.33
+    ],
+    "bootstrap_p_two_sided": 0.0
+   },
+   "comparator": {
+    "name": "Qure.ai qMSK",
+    "published": "No peer-reviewed or FDA accuracy figures found; NICE HTG739 (2025): research only.",
+    "detail": {
+     "peer_reviewed_fracture_metrics": "not found",
+     "fda_510k": "not found (no Qure.ai musculoskeletal/fracture X-ray 510(k) located; Qure.ai clearances found are head CT qER and chest X-ray qXR products)",
+     "nice": "NICE HTG739 (14 Jan 2025, AI to help detect fractures on X-rays in urgent care): qMSK may be used only in research in adults; NICE identified no studies of qMSK comparing reading with and without the technology. No accuracy figures reported for qMSK.",
+     "vendor_claim": "qure.ai product page states >0.9 sensitivity for signs of fracture, with no dataset, reference standard or specificity: not comparable, not used",
+     "searched": "2026-12-08: PubMed, web search (FDA 510(k) database pages, NICE, qure.ai)"
+    }
+   },
+   "near_duplicate_check": {
+    "method": "nearest DEV neighbour of each TEST image, cosine of dev-mean-centred RAD-DINO embeddings",
+    "threshold": 0.95,
+    "test_images_with_near_identical_dev_neighbour": 80,
+    "of_which_fractured": 13,
+    "nn_cosine_percentiles": {
+     "5": 0.6932,
+     "25": 0.8062,
+     "50": 0.8654,
+     "75": 0.9084,
+     "95": 1.0,
+     "99": 1.0
+    },
+    "auc_without_them": {
+     "fracture_head_raddino": {
+      "n": 737,
+      "positives": 130,
+      "auc": 0.8883,
+      "auc_ci": [
+       0.8553,
+       0.9197
+      ]
+     },
+     "fracture_yolo": {
+      "n": 737,
+      "positives": 130,
+      "auc": 0.6236,
+      "auc_ci": [
+       0.5738,
+       0.6752
+      ]
+     }
+    }
+   },
+   "api_end_to_end": {
+    "what": "api/app/models/fracture.py run(): best head incl. backbone embedding(s) + YOLO boxes",
+    "n": 20,
+    "variant_used": "raddino",
+    "median_total_s": 0.7022,
+    "median_head_ms_incl_embedding": 638.0,
+    "median_yolo_ms": 66.0,
+    "max_abs_score_difference_vs_benchmark": 0.0,
+    "errors": [],
+    "hardware": "GCP VM CPU only, 8 torch threads, shared with other jobs"
+   },
+   "caveats": [
+    "Internal test only: TEST images come from the same three Bangladeshi hospitals as the training images. No external test set was available for the heads; expect lower performance elsewhere.",
+    "FracAtlas publishes no patient ids: views of one patient can sit in both DEV and TEST (see near_duplicate_check), which can inflate the head AUCs.",
+    "The API head is chosen by TEST AUC (as specified), a mild optimistic bias for the chosen head; the DEV out-of-fold ranking is reported alongside.",
+    "Image-level labels only: the heads say whether a fracture is present, not where; boxes come from YOLO.",
+    "YOLO is external for FracAtlas (trained on paediatric wrist radiographs from one Austrian centre); its max-box confidence is a proxy image score, not what the model was trained to output.",
+    "Hip and shoulder have very few fractured TEST images; their per-part metrics are not estimable.",
+    "Embeddings use the backbones' standard preprocessing (RAD-DINO centre-crops the shortest side), so fractures at the edges of elongated images may be cropped out for the RAD-DINO head.",
+    "Research prototype for non-commercial testing; not a medical device; not for clinical use."
+   ],
+   "display": {
+    "columns": [
+     "Engine",
+     "AUC (95% CI)",
+     "Sens / spec \u00b7 standard",
+     "Sens / spec \u00b7 high-sensitivity"
+    ],
+    "rows": [
+     [
+      "\u2605 head raddino",
+      "0.886 (0.852\u20130.916)",
+      "93.0% / 51.0%",
+      "96.5% / 34.4%"
+     ],
+     [
+      "yolo",
+      "0.613 (0.562\u20130.663)",
+      "\u2013",
+      "\u2013"
+     ]
+    ],
+    "footnote": "FracAtlas held-out test split (n=817, 143 fractured). \u2605 head the API uses. Qure qMSK has no published accuracy to compare against."
+   },
+   "source_file": "training/eval/benchmarks/fracatlas.json"
+  },
+  "luna16": {
+   "module": "chest_ct",
+   "title": "Chest CT lung nodules (qCT class)",
+   "benchmark": "LUNA16 nodule detection (FROC, official LUNA16 rules)",
+   "dataset": {
+    "name": "LUNA16 subset0 (held out from the detector's training)",
+    "n": 89,
+    "positives": 112,
+    "note": "held out from the bundle's training (LUNA16 subset0), not a different site: same LIDC-IDRI source, and its nodule scans were the bundle's validation set for checkpoint selection"
+   },
+   "headline": {
+    "metric": "CPM (FROC), held-out subset0",
+    "careplix": "monai-lung-nodule",
+    "value": 0.9196
+   },
+   "operating_point": 0.5738,
+   "display": {
+    "columns": [
+     "Measure",
+     "CarePlix",
+     "Qure qCT Lung, as published"
+    ],
+    "rows": [
+     [
+      "CPM (mean sensitivity at 1/8-8 FP per scan)",
+      "0.920 (0.870\u20130.966)",
+      "not published"
+     ],
+     [
+      "Sensitivity at 0.25 false positives per scan",
+      "86.6% (78.2\u201393.8%)",
+      "not published"
+     ],
+     [
+      "Sensitivity at 1 false positive per scan",
+      "92.9% (85.7\u201398.2%)",
+      "not published"
+     ],
+     [
+      "Sensitivity at 4 false positives per scan",
+      "97.3% (94.8\u2013100.0%)",
+      "not published"
+     ],
+     [
+      "Sensitivity at 1 FP/scan, nodules <6 mm (n=40)",
+      "85.0%",
+      "\u2013"
+     ],
+     [
+      "Sensitivity at 1 FP/scan, nodules 6-<8 mm (n=31)",
+      "100.0%",
+      "\u2013"
+     ],
+     [
+      "Sensitivity at 1 FP/scan, nodules 8-<15 mm (n=32)",
+      "93.8%",
+      "\u2013"
+     ],
+     [
+      "Sensitivity at 1 FP/scan, nodules >=15 mm (n=9)",
+      "100.0%",
+      "\u2013"
+     ],
+     [
+      "Scan-level AUROC, any nodule",
+      "0.855 (0.734\u20130.964)",
+      "0.912 (0.892\u20130.933) on 670 LDCT screening scans (different data)"
+     ],
+     [
+      "Diameter vs reference",
+      "MAE 0.45 mm, bias -0.01 mm, r 0.988",
+      "bias -0.36 mm (different data)"
+     ]
+    ],
+    "footnote": "112 nodules in 89 scans; the flag threshold gives about 1 false positive per scan. Qure publishes no LUNA16 or lesion-level FROC result (FDA K261517 reports a scan-level AUROC on its own screening set), so the rows are not head-to-head."
+   },
+   "comparator": {
+    "name": "Qure.ai qCT Lung",
+    "published": "FDA 510(k) K261517 summary (cleared 2026-09-14), https://www.accessdata.fda.gov/cdrh_docs/pdf26/K261517.pdf",
+    "detail": {
+     "source": "FDA 510(k) K261517 summary (cleared 2026-09-14), https://www.accessdata.fda.gov/cdrh_docs/pdf26/K261517.pdf",
+     "standalone": "670 LDCT screening scans (462 with >= 1 nodule, 208 without), reference by 3 ABR thoracic radiologists: scan-level AUROC 0.912 (95% CI 0.892-0.933); average-diameter bias -0.36 mm (LoA -3.48 to 2.77 mm); calcification AUROC 0.959, spiculation 0.851, texture macro 0.934",
+     "mrmc": "300 cases, 16 readers: detection wAFROC 0.655 unaided -> 0.763 aided",
+     "comparable_to_luna16_cpm": false,
+     "note": "No lesion-level FROC / sensitivity-at-FP-per-scan or LUNA16 result is published; Qure's marketing claim (~95% sensitivity, <1 FP/scan) is not in the 510(k) summary and is not peer reviewed."
+    }
+   },
+   "end_to_end": {
+    "n_series": 3,
+    "series": [
+     "2,OPA,GE,HSQX,STANDARD,370,2.5,120,56,0. | 134 slices x 2.5 mm | kernel STANDARD",
+     "n/a | 121 slices x 2.5 mm | kernel BONE",
+     "1,OPA,SE,VZOOM,B50f,340,2,120,70,40,na | 148 slices x 2.0 mm | kernel B50f"
+    ],
+    "model_states": {
+     "lung-mask": [
+      "completed"
+     ],
+     "monai/lung_nodule_ct_detection": [
+      "completed"
+     ],
+     "sybil": [
+      "completed"
+     ],
+     "ai-cac": [
+      "completed"
+     ],
+     "emphysema-laa950": [
+      "completed"
+     ]
+    },
+    "seconds_per_series_mean": {
+     "lung-mask": 62.0,
+     "monai/lung_nodule_ct_detection": 455.5,
+     "sybil": 410.4,
+     "ai-cac": 562.3,
+     "emphysema-laa950": 2.1
+    },
+    "seconds_total_mean": 1492.3,
+    "peak_rss_gb": 13.6,
+    "checks_passed": {
+     "sybil_monotone_1_to_6y": 3,
+     "sybil_in_0_100": 3,
+     "cac_nonnegative_int": 3,
+     "lung_volume_plausible_2_to_9_l": 3
+    },
+    "sybil_6y_risk_pct_range": [
+     2.17,
+     16.5
+    ],
+    "cac_categories": [
+     "0 (no CAC)",
+     "1-99 (mild)",
+     ">=400 (severe)"
+    ],
+    "laa950_pct_range": [
+     3.61,
+     11.64
+    ],
+    "lung_volume_ml_range": [
+     4282.0,
+     7596.0
+    ],
+    "sybil_dependency_regression": {
+     "what": "Sybil authors' demo scan + expected scores (tests/regression_test.py) under this requirements set",
+     "years_matching_rel_1e-6": "5/6",
+     "max_abs_diff": 0.006689,
+     "years_differing": [
+      2
+     ],
+     "calibrated_change_for_raw_pm_1e-3": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "interpretation": "years 1 and 3-6 match to 1e-6; year 2 differs. Our raw year-2 score sits on a flat segment of the year-2 isotonic calibrator (raw +-1e-3 changes no calibrated value), and torch-version numeric drift is ~1e-6, so the gap most likely comes from the calibrator file (release v1.5.0) differing from the one the test values were made with, not from the dependency upgrade. Not proven."
+    },
+    "timing_note": "3 torch threads on a 16-vCPU VM at load ~45 (other jobs); expect several times faster alone",
+    "note_cac": "AI-CAC here scored every slab (before the heart-range change)"
+   },
+   "timing": {
+    "threads": "torch 6 threads, 16-vCPU VM shared with other jobs",
+    "seconds_per_scan_mean": 243.9,
+    "seconds_per_scan_median": 179.5,
+    "seconds_per_scan_p90": 463.3,
+    "peak_rss_gb": 20.9,
+    "n_scans": 89,
+    "note": "nodule detector only; VM shared with other jobs, so times are upper-bound-ish"
+   },
+   "caveats": [
+    "Headline numbers are subset0, the only LUNA16 subset held out from the bundle's training; its nodule scans were the bundle's validation set (checkpoint selection), so even these are mildly optimistic.",
+    "subset1 nodule scans were in the bundle's training set: subset1 and pooled numbers are optimistic (seen data).",
+    "LUNA16 is LIDC-IDRI (mixed diagnostic and screening CT, 2000s scanners, mostly <= 2.5 mm slices); performance on other populations, low-dose protocols or thick slices is not measured here.",
+    "CPU timing on a shared 16-vCPU VM with torch limited to 6 threads.",
+    "The size band is a Lung-RADS-style diameter band only, not a Lung-RADS category.",
+    "Research prototype; not a medical device."
+   ],
+   "source_file": "ct/eval/benchmarks/luna16.json"
+  }
+ },
+ "benchmarks_merged_at": "2026-12-08T07:37:53+00:00"
 }

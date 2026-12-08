@@ -1,0 +1,896 @@
+{
+ "benchmark": "CQ500 head CT (Qure.ai), CarePlix head_ct module vs Qure qER",
+ "generated": "2026-12-08T04:54:17Z",
+ "dataset": {
+  "name": "CQ500",
+  "licence": "CC BY-NC-SA 4.0",
+  "use": "validation only (no training/tuning except the threshold development split)",
+  "source": "https://s3.ap-south-1.amazonaws.com/qure.headct.study",
+  "studies_in_reads_csv": 491,
+  "studies_evaluated": 488,
+  "failed": [
+   {
+    "scan": "CQ500-CT-120",
+    "error": "ValueError: archive missing or corrupt (no zip central directory)"
+   },
+   {
+    "scan": "CQ500-CT-163",
+    "error": "ValueError: no non-contrast soft-kernel axial series"
+   },
+   {
+    "scan": "CQ500-CT-336",
+    "error": "ValueError: no non-contrast soft-kernel axial series"
+   }
+  ],
+  "series_rule": "Per study: drop localisers, series with <10 images, bone/sharp kernels or descriptions and contrast series; prefer slice thickness 4-6 mm (RSNA training regime), then 2.5-4/6-8 mm, then thin (<2.5 mm, averaged by head.analyze into ~5 mm slabs); then PLAIN/PRE CONTRAST descriptions, soft/standard kernels, more images. Mirrors Qure's 'non-contrast axial series, soft kernel, ~5 mm'.",
+  "series_used": {
+   "native ~5 mm": 463,
+   "thin averaged (k=10)": 3,
+   "thin averaged (k=8)": 9,
+   "thin averaged (k=7)": 12,
+   "thin averaged (k=5)": 1
+  }
+ },
+ "split": {
+  "seed": 2018,
+  "dev_studies": 163,
+  "test_studies": 325,
+  "rule": "stratified by rarest positive subtype (EDH>IVH>SDH>SAH>IPH>ICH>negative), 1/3 dev"
+ },
+ "operating_point": "high_sensitivity: sensitivity >= 0.95 on CQ500 development split (163 of 488 studies, seed 2018)",
+ "operating_points": {
+  "standard": {
+   "dev_target_sensitivity": 0.9,
+   "thresholds": {
+    "any": 0.844933,
+    "intraparenchymal": 0.098282,
+    "intraventricular": 0.967274,
+    "subdural": 0.870473,
+    "epidural": 0.043704,
+    "subarachnoid": 0.636958
+   }
+  },
+  "high_sensitivity": {
+   "dev_target_sensitivity": 0.95,
+   "thresholds": {
+    "any": 0.087127,
+    "intraparenchymal": 0.029885,
+    "intraventricular": 0.927537,
+    "subdural": 0.063775,
+    "epidural": 0.043704,
+    "subarachnoid": 0.395012
+   }
+  }
+ },
+ "thresholds_shipped": {
+  "any": 0.087127,
+  "intraparenchymal": 0.029885,
+  "intraventricular": 0.927537,
+  "subdural": 0.063775,
+  "epidural": 0.043704,
+  "subarachnoid": 0.395012
+ },
+ "thresholds_from_dev_now": {
+  "any": 0.087127,
+  "intraparenchymal": 0.029885,
+  "intraventricular": 0.927537,
+  "subdural": 0.063775,
+  "epidural": 0.043704,
+  "subarachnoid": 0.395012
+ },
+ "thresholds_match_dev": true,
+ "findings": {
+  "ICH": {
+   "finding": "Intracranial haemorrhage (any)",
+   "reference": "majority of 3 radiologists (reads.csv)",
+   "n": 488,
+   "positives": 205,
+   "qure_qer": {
+    "auc": 0.9419,
+    "auc_ci": [
+     0.9187,
+     0.9651
+    ],
+    "sens": 0.9463,
+    "spec": 0.7098,
+    "n": 491,
+    "source": "Table 4b / Lancet abstract",
+    "operating_point_note": "chosen on CQ500 itself (sensitivity ~0.9)"
+   },
+   "careplix": {
+    "auc": 0.9824,
+    "auc_ci": [
+     0.9728,
+     0.9903
+    ],
+    "n": 488,
+    "positives": 205,
+    "test": {
+     "auc": 0.9802,
+     "auc_ci": [
+      0.9673,
+      0.9907
+     ],
+     "n": 325,
+     "positives": 136,
+     "threshold": 0.087127,
+     "sens": 0.9779,
+     "sens_ci": [
+      0.9372,
+      0.9925
+     ],
+     "spec": 0.8201,
+     "spec_ci": [
+      0.7591,
+      0.8683
+     ],
+     "tp": 133,
+     "fn": 3,
+     "tn": 155,
+     "fp": 34
+    },
+    "dev": {
+     "n": 163,
+     "positives": 69,
+     "threshold_at_sens_0.95": 0.087127,
+     "sens": 0.971,
+     "spec": 0.8617
+    },
+    "operating_points": {
+     "standard": {
+      "dev_target_sensitivity": 0.9,
+      "threshold": 0.844933,
+      "test_sens": 0.8676,
+      "test_sens_ci": [
+       0.8005,
+       0.9146
+      ],
+      "test_spec": 0.9683,
+      "test_spec_ci": [
+       0.9325,
+       0.9854
+      ],
+      "tp": 118,
+      "fn": 18,
+      "tn": 183,
+      "fp": 6
+     },
+     "high_sensitivity": {
+      "dev_target_sensitivity": 0.95,
+      "threshold": 0.087127,
+      "test_sens": 0.9779,
+      "test_sens_ci": [
+       0.9372,
+       0.9925
+      ],
+      "test_spec": 0.8201,
+      "test_spec_ci": [
+       0.7591,
+       0.8683
+      ],
+      "tp": 133,
+      "fn": 3,
+      "tn": 155,
+      "fp": 34
+     }
+    }
+   },
+   "auc": 0.9824,
+   "auc_ci": [
+    0.9728,
+    0.9903
+   ],
+   "threshold": 0.087127,
+   "sens": 0.9779,
+   "sens_ci": [
+    0.9372,
+    0.9925
+   ],
+   "spec": 0.8201,
+   "spec_ci": [
+    0.7591,
+    0.8683
+   ],
+   "test_n": 325,
+   "test_positives": 136
+  },
+  "IPH": {
+   "finding": "Intraparenchymal",
+   "reference": "majority of 3 radiologists (reads.csv)",
+   "n": 488,
+   "positives": 134,
+   "qure_qer": {
+    "auc": 0.9544,
+    "auc_ci": [
+     0.9293,
+     0.9795
+    ],
+    "sens": 0.9478,
+    "spec": 0.8123,
+    "n": 491,
+    "source": "Table 4b / Lancet abstract",
+    "operating_point_note": "chosen on CQ500 itself (sensitivity ~0.9)"
+   },
+   "careplix": {
+    "auc": 0.9788,
+    "auc_ci": [
+     0.9672,
+     0.9883
+    ],
+    "n": 488,
+    "positives": 134,
+    "test": {
+     "auc": 0.984,
+     "auc_ci": [
+      0.9728,
+      0.9928
+     ],
+     "n": 325,
+     "positives": 88,
+     "threshold": 0.029885,
+     "sens": 1.0,
+     "sens_ci": [
+      0.9582,
+      1.0
+     ],
+     "spec": 0.7595,
+     "spec_ci": [
+      0.7012,
+      0.8095
+     ],
+     "tp": 88,
+     "fn": 0,
+     "tn": 180,
+     "fp": 57
+    },
+    "dev": {
+     "n": 163,
+     "positives": 46,
+     "threshold_at_sens_0.95": 0.029885,
+     "sens": 0.9565,
+     "spec": 0.8034
+    },
+    "operating_points": {
+     "standard": {
+      "dev_target_sensitivity": 0.9,
+      "threshold": 0.098282,
+      "test_sens": 0.9659,
+      "test_sens_ci": [
+       0.9045,
+       0.9883
+      ],
+      "test_spec": 0.8861,
+      "test_spec_ci": [
+       0.8393,
+       0.9205
+      ],
+      "tp": 85,
+      "fn": 3,
+      "tn": 210,
+      "fp": 27
+     },
+     "high_sensitivity": {
+      "dev_target_sensitivity": 0.95,
+      "threshold": 0.029885,
+      "test_sens": 1.0,
+      "test_sens_ci": [
+       0.9582,
+       1.0
+      ],
+      "test_spec": 0.7595,
+      "test_spec_ci": [
+       0.7012,
+       0.8095
+      ],
+      "tp": 88,
+      "fn": 0,
+      "tn": 180,
+      "fp": 57
+     }
+    }
+   },
+   "auc": 0.9788,
+   "auc_ci": [
+    0.9672,
+    0.9883
+   ],
+   "threshold": 0.029885,
+   "sens": 1.0,
+   "sens_ci": [
+    0.9582,
+    1.0
+   ],
+   "spec": 0.7595,
+   "spec_ci": [
+    0.7012,
+    0.8095
+   ],
+   "test_n": 325,
+   "test_positives": 88
+  },
+  "IVH": {
+   "finding": "Intraventricular",
+   "reference": "majority of 3 radiologists (reads.csv)",
+   "n": 488,
+   "positives": 28,
+   "qure_qer": {
+    "auc": 0.931,
+    "auc_ci": [
+     0.8654,
+     0.9965
+    ],
+    "sens": 0.9286,
+    "spec": 0.6652,
+    "n": 491,
+    "source": "Table 4b / Lancet abstract",
+    "operating_point_note": "chosen on CQ500 itself (sensitivity ~0.9)"
+   },
+   "careplix": {
+    "auc": 0.9926,
+    "auc_ci": [
+     0.9855,
+     0.9977
+    ],
+    "n": 488,
+    "positives": 28,
+    "test": {
+     "auc": 0.994,
+     "auc_ci": [
+      0.9862,
+      0.9991
+     ],
+     "n": 325,
+     "positives": 18,
+     "threshold": 0.927537,
+     "sens": 0.7778,
+     "sens_ci": [
+      0.5478,
+      0.91
+     ],
+     "spec": 0.9935,
+     "spec_ci": [
+      0.9766,
+      0.9982
+     ],
+     "tp": 14,
+     "fn": 4,
+     "tn": 305,
+     "fp": 2
+    },
+    "dev": {
+     "n": 163,
+     "positives": 10,
+     "threshold_at_sens_0.95": 0.927537,
+     "sens": 1.0,
+     "spec": 0.9673
+    },
+    "operating_points": {
+     "standard": {
+      "dev_target_sensitivity": 0.9,
+      "threshold": 0.967274,
+      "test_sens": 0.7222,
+      "test_sens_ci": [
+       0.4913,
+       0.875
+      ],
+      "test_spec": 0.9935,
+      "test_spec_ci": [
+       0.9766,
+       0.9982
+      ],
+      "tp": 13,
+      "fn": 5,
+      "tn": 305,
+      "fp": 2
+     },
+     "high_sensitivity": {
+      "dev_target_sensitivity": 0.95,
+      "threshold": 0.927537,
+      "test_sens": 0.7778,
+      "test_sens_ci": [
+       0.5478,
+       0.91
+      ],
+      "test_spec": 0.9935,
+      "test_spec_ci": [
+       0.9766,
+       0.9982
+      ],
+      "tp": 14,
+      "fn": 4,
+      "tn": 305,
+      "fp": 2
+     }
+    }
+   },
+   "auc": 0.9926,
+   "auc_ci": [
+    0.9855,
+    0.9977
+   ],
+   "threshold": 0.927537,
+   "sens": 0.7778,
+   "sens_ci": [
+    0.5478,
+    0.91
+   ],
+   "spec": 0.9935,
+   "spec_ci": [
+    0.9766,
+    0.9982
+   ],
+   "test_n": 325,
+   "test_positives": 18
+  },
+  "SDH": {
+   "finding": "Subdural",
+   "reference": "majority of 3 radiologists (reads.csv)",
+   "n": 488,
+   "positives": 53,
+   "qure_qer": {
+    "auc": 0.9521,
+    "auc_ci": [
+     0.9117,
+     0.9925
+    ],
+    "sens": 0.9434,
+    "spec": 0.7215,
+    "n": 491,
+    "source": "Table 4b / Lancet abstract",
+    "operating_point_note": "chosen on CQ500 itself (sensitivity ~0.9)"
+   },
+   "careplix": {
+    "auc": 0.9684,
+    "auc_ci": [
+     0.946,
+     0.9853
+    ],
+    "n": 488,
+    "positives": 53,
+    "test": {
+     "auc": 0.9673,
+     "auc_ci": [
+      0.9356,
+      0.9899
+     ],
+     "n": 325,
+     "positives": 34,
+     "threshold": 0.063775,
+     "sens": 0.9706,
+     "sens_ci": [
+      0.8508,
+      0.9948
+     ],
+     "spec": 0.7663,
+     "spec_ci": [
+      0.7144,
+      0.8113
+     ],
+     "tp": 33,
+     "fn": 1,
+     "tn": 223,
+     "fp": 68
+    },
+    "dev": {
+     "n": 163,
+     "positives": 19,
+     "threshold_at_sens_0.95": 0.063775,
+     "sens": 1.0,
+     "spec": 0.8333
+    },
+    "operating_points": {
+     "standard": {
+      "dev_target_sensitivity": 0.9,
+      "threshold": 0.870473,
+      "test_sens": 0.7059,
+      "test_sens_ci": [
+       0.5383,
+       0.8317
+      ],
+      "test_spec": 0.9725,
+      "test_spec_ci": [
+       0.9467,
+       0.986
+      ],
+      "tp": 24,
+      "fn": 10,
+      "tn": 283,
+      "fp": 8
+     },
+     "high_sensitivity": {
+      "dev_target_sensitivity": 0.95,
+      "threshold": 0.063775,
+      "test_sens": 0.9706,
+      "test_sens_ci": [
+       0.8508,
+       0.9948
+      ],
+      "test_spec": 0.7663,
+      "test_spec_ci": [
+       0.7144,
+       0.8113
+      ],
+      "tp": 33,
+      "fn": 1,
+      "tn": 223,
+      "fp": 68
+     }
+    }
+   },
+   "auc": 0.9684,
+   "auc_ci": [
+    0.946,
+    0.9853
+   ],
+   "threshold": 0.063775,
+   "sens": 0.9706,
+   "sens_ci": [
+    0.8508,
+    0.9948
+   ],
+   "spec": 0.7663,
+   "spec_ci": [
+    0.7144,
+    0.8113
+   ],
+   "test_n": 325,
+   "test_positives": 34
+  },
+  "EDH": {
+   "finding": "Extradural / epidural",
+   "reference": "majority of 3 radiologists (reads.csv)",
+   "n": 488,
+   "positives": 13,
+   "qure_qer": {
+    "auc": 0.9731,
+    "auc_ci": [
+     0.9113,
+     1.0
+    ],
+    "sens": 0.9231,
+    "spec": 0.8828,
+    "n": 491,
+    "source": "Table 4b / Lancet abstract",
+    "operating_point_note": "chosen on CQ500 itself (sensitivity ~0.9)"
+   },
+   "careplix": {
+    "auc": 0.994,
+    "auc_ci": [
+     0.9864,
+     0.9989
+    ],
+    "n": 488,
+    "positives": 13,
+    "test": {
+     "auc": 0.9968,
+     "auc_ci": [
+      0.9905,
+      1.0
+     ],
+     "n": 325,
+     "positives": 9,
+     "threshold": 0.043704,
+     "sens": 0.8889,
+     "sens_ci": [
+      0.565,
+      0.9801
+     ],
+     "spec": 0.981,
+     "spec_ci": [
+      0.9592,
+      0.9913
+     ],
+     "tp": 8,
+     "fn": 1,
+     "tn": 310,
+     "fp": 6
+    },
+    "dev": {
+     "n": 163,
+     "positives": 4,
+     "threshold_at_sens_0.95": 0.043704,
+     "sens": 1.0,
+     "spec": 0.9623
+    },
+    "operating_points": {
+     "standard": {
+      "dev_target_sensitivity": 0.9,
+      "threshold": 0.043704,
+      "test_sens": 0.8889,
+      "test_sens_ci": [
+       0.565,
+       0.9801
+      ],
+      "test_spec": 0.981,
+      "test_spec_ci": [
+       0.9592,
+       0.9913
+      ],
+      "tp": 8,
+      "fn": 1,
+      "tn": 310,
+      "fp": 6
+     },
+     "high_sensitivity": {
+      "dev_target_sensitivity": 0.95,
+      "threshold": 0.043704,
+      "test_sens": 0.8889,
+      "test_sens_ci": [
+       0.565,
+       0.9801
+      ],
+      "test_spec": 0.981,
+      "test_spec_ci": [
+       0.9592,
+       0.9913
+      ],
+      "tp": 8,
+      "fn": 1,
+      "tn": 310,
+      "fp": 6
+     }
+    }
+   },
+   "auc": 0.994,
+   "auc_ci": [
+    0.9864,
+    0.9989
+   ],
+   "threshold": 0.043704,
+   "sens": 0.8889,
+   "sens_ci": [
+    0.565,
+    0.9801
+   ],
+   "spec": 0.981,
+   "spec_ci": [
+    0.9592,
+    0.9913
+   ],
+   "test_n": 325,
+   "test_positives": 9
+  },
+  "SAH": {
+   "finding": "Subarachnoid",
+   "reference": "majority of 3 radiologists (reads.csv)",
+   "n": 488,
+   "positives": 60,
+   "qure_qer": {
+    "auc": 0.9574,
+    "auc_ci": [
+     0.9214,
+     0.9934
+    ],
+    "sens": 0.9167,
+    "spec": 0.8654,
+    "n": 491,
+    "source": "Table 4b / Lancet abstract",
+    "operating_point_note": "chosen on CQ500 itself (sensitivity ~0.9)"
+   },
+   "careplix": {
+    "auc": 0.9757,
+    "auc_ci": [
+     0.9428,
+     0.9942
+    ],
+    "n": 488,
+    "positives": 60,
+    "test": {
+     "auc": 0.9874,
+     "auc_ci": [
+      0.9768,
+      0.9954
+     ],
+     "n": 325,
+     "positives": 40,
+     "threshold": 0.395012,
+     "sens": 0.95,
+     "sens_ci": [
+      0.835,
+      0.9862
+     ],
+     "spec": 0.9158,
+     "spec_ci": [
+      0.8778,
+      0.9428
+     ],
+     "tp": 38,
+     "fn": 2,
+     "tn": 261,
+     "fp": 24
+    },
+    "dev": {
+     "n": 163,
+     "positives": 20,
+     "threshold_at_sens_0.95": 0.395012,
+     "sens": 0.95,
+     "spec": 0.965
+    },
+    "operating_points": {
+     "standard": {
+      "dev_target_sensitivity": 0.9,
+      "threshold": 0.636958,
+      "test_sens": 0.9,
+      "test_sens_ci": [
+       0.7695,
+       0.9604
+      ],
+      "test_spec": 0.9474,
+      "test_spec_ci": [
+       0.915,
+       0.9678
+      ],
+      "tp": 36,
+      "fn": 4,
+      "tn": 270,
+      "fp": 15
+     },
+     "high_sensitivity": {
+      "dev_target_sensitivity": 0.95,
+      "threshold": 0.395012,
+      "test_sens": 0.95,
+      "test_sens_ci": [
+       0.835,
+       0.9862
+      ],
+      "test_spec": 0.9158,
+      "test_spec_ci": [
+       0.8778,
+       0.9428
+      ],
+      "tp": 38,
+      "fn": 2,
+      "tn": 261,
+      "fp": 24
+     }
+    }
+   },
+   "auc": 0.9757,
+   "auc_ci": [
+    0.9428,
+    0.9942
+   ],
+   "threshold": 0.395012,
+   "sens": 0.95,
+   "sens_ci": [
+    0.835,
+    0.9862
+   ],
+   "spec": 0.9158,
+   "spec_ci": [
+    0.8778,
+    0.9428
+   ],
+   "test_n": 325,
+   "test_positives": 40
+  },
+  "CalvarialFracture": {
+   "finding": "Calvarial fracture",
+   "reference": "majority of 3 radiologists (reads.csv)",
+   "n": 488,
+   "positives": 34,
+   "qure_qer": {
+    "auc": 0.9624,
+    "auc_ci": [
+     0.9204,
+     1.0
+    ],
+    "sens": 0.9487,
+    "spec": 0.8606,
+    "n": 491,
+    "source": "Table 4b / Lancet abstract",
+    "operating_point_note": "chosen on CQ500 itself (sensitivity ~0.9)"
+   },
+   "careplix": "no CarePlix model yet"
+  },
+  "MidlineShift": {
+   "finding": "Midline shift",
+   "reference": "majority of 3 radiologists (reads.csv)",
+   "n": 488,
+   "positives": 65,
+   "qure_qer": {
+    "auc": 0.9697,
+    "auc_ci": [
+     0.9403,
+     0.9991
+    ],
+    "sens": 0.9385,
+    "spec": 0.8944,
+    "n": 491,
+    "source": "Table 4b / Lancet abstract",
+    "operating_point_note": "chosen on CQ500 itself (sensitivity ~0.9)"
+   },
+   "careplix": "no CarePlix model yet"
+  },
+  "MassEffect": {
+   "finding": "Mass effect",
+   "reference": "majority of 3 radiologists (reads.csv)",
+   "n": 488,
+   "positives": 127,
+   "qure_qer": {
+    "auc": 0.9216,
+    "auc_ci": [
+     0.8883,
+     0.9548
+    ],
+    "sens": 0.9055,
+    "spec": 0.7335,
+    "n": 491,
+    "source": "Table 4b / Lancet abstract",
+    "operating_point_note": "chosen on CQ500 itself (sensitivity ~0.9)"
+   },
+   "careplix": "no CarePlix model yet"
+  }
+ },
+ "timing_per_scan": {
+  "benchmark_run": {
+   "how": "full CQ500 pass as 6 single-thread processes (first 18 studies: 2 processes x 3 threads) on a shared 16-vCPU VM at load ~25-46, so these are roughly 1-thread times under heavy contention",
+   "cpu_model": "Intel(R) Xeon(R) CPU @ 2.80GHz",
+   "ich_model_seconds_1_thread": {
+    "median": 129.05,
+    "mean": 135.54,
+    "p90": 189.5
+   },
+   "native_5mm_median": 129.1,
+   "thin_averaged_median": 126.06,
+   "dicom_load_seconds_median": 0.74,
+   "slabs_per_scan_median": 32.0
+  },
+  "service_path": {
+   "how": "one process, 4 torch threads, same shared VM (load ~37 on 16 vCPU): series zip bytes -> load_zip -> head.analyze (bleed volume off), model already loaded",
+   "n": 6,
+   "total_seconds_median": 37.7,
+   "total_seconds_max": 49.0,
+   "analyze_seconds_median": 34.0,
+   "load_seconds_median": 1.3,
+   "slices_median": 34.0
+  }
+ },
+ "bleed_volume": {
+  "model": "TotalSegmentator cerebral_bleed (Task150, nnU-Net 3d_fullres), CPU",
+  "default": "HEAD_BLEED_VOLUME=off (minutes per scan would delay the ICH flag)",
+  "runs": [
+   {
+    "scan": "CQ500-CT-181",
+    "series": "CT 5mm (32 slices, 5 mm)",
+    "majority_reads": "ICH, extradural, subarachnoid (IPH not majority; 1 of 3 readers)",
+    "volume_ml": 38.58,
+    "voxels": 32359,
+    "seconds": 435.3,
+    "state": "completed",
+    "how": "scripts/check_volume.py -> head.bleed_volume_ml on the shared VM (load ~25-45); TotalSegmentator set torch to cpu_count()=16 threads (before the HEAD_TORCH_THREADS cap was added)"
+   }
+  ],
+  "completed": 1,
+  "failed": 0,
+  "seconds_median": 435.3,
+  "note": "CQ500 has no volume ground truth: this checks that it runs and how long it takes"
+ },
+ "thin_series_check": null,
+ "models": {
+  "ianpan/ct-head-hemorrhage-detection": {
+   "revision": "21d5a897c690ecd5da75fca444cbf0c73646a1dc",
+   "code": "skp@914c57d",
+   "licence": "MIT",
+   "training_data": "RSNA 2019 Intracranial Hemorrhage Detection",
+   "mirror": "gs://careplix-labs-radai-models/plain/ct-head-hemorrhage-detection/21d5a897c690ecd5da75fca444cbf0c73646a1dc/"
+  },
+  "totalsegmentator/cerebral_bleed": {
+   "version": "TotalSegmentator 2.18.0 task cerebral_bleed",
+   "licence": "Apache-2.0 (code and the free cerebral_bleed task weights)",
+   "mirror": "gs://careplix-labs-radai-models/plain/totalsegmentator-cerebral_bleed/v2.18.0/ (TOTALSEG_HOME_DIR layout)"
+  }
+ },
+ "qure_citation": "Chilamkurthy S, Ghosh R, Tanamala S, et al. Deep learning algorithms for detection of critical findings in head CT scans: a retrospective study. Lancet 2018;392(10162):2388-96. doi:10.1016/S0140-6736(18)31645-3 (Table 4b in arXiv:1803.05854v2)",
+ "caveats": [
+  "CQ500 is used for validation only; the ICH model was trained on RSNA 2019 data, never on CQ500.",
+  "Thresholds were chosen on a held-out third of CQ500; sensitivity/specificity are reported on the other two thirds (Qure picked their operating points on the full CQ500 ROC, so their sens/spec are optimistic by construction). AUCs are threshold-free and reported on all evaluated studies.",
+  "Qure's numbers are as published (2018, their own evaluation); ours are measured here. Same studies and same majority-vote reference, but different series handling and possibly different excluded studies.",
+  "Small positive counts (epidural 13, intraventricular 28) give wide CIs; the dev-split thresholds rest on 4 (epidural), 10 (intraventricular) and 19 (subdural) development positives. At the standard point (>= 0.90 dev sensitivity) they transferred poorly for intraventricular and subdural (test sensitivity ~0.71-0.72). The high_sensitivity point (>= 0.95 dev sensitivity, the product's declared triage point, the same rule the TB heads use) was added after those test results had been seen, so it is post-hoc; neither set was tuned on the test split. A production operating point needs a larger development set (e.g. RSNA validation or local data).",
+  "3 of 491 studies could not be scored and are excluded (all three ICH-negative by majority): CQ500-CT-120 (upstream zip truncated), CQ500-CT-163 (4 images only), CQ500-CT-336 (post-contrast series only). Qure's figures are on all 491.",
+  "463 studies used a native ~5 mm series; 25 had only a thin plain series, averaged into ~5 mm slabs. A paired thin-vs-native consistency check was not run (shared-VM CPU budget).",
+  "CQ500 chronic bleeds count as positive (paper's definition); the RSNA-trained model may treat them differently.",
+  "Calvarial fracture, midline shift and mass effect: no CarePlix model yet.",
+  "Research prototype, not a medical device; not validated prospectively."
+ ]
+}

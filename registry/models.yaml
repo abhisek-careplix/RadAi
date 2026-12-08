@@ -12,7 +12,7 @@
 # `verified: true` means someone at CarePlix checked the source and recorded who/when.
 
 engine:
-  version: "0.4.0"
+  version: "0.6.0"
 
 tasks:
   quality:
@@ -44,6 +44,61 @@ tasks:
   second_opinion:
     description: Independent read used only to escalate (never to downgrade) priority
     gate: {kind: manual_review}
+  cough_screen:
+    description: Step 1 (Screen) - TB likelihood from solicited coughs (+ clinical answers), to decide who needs
+      a chest X-ray. Escalate only - it can add people to the X-ray list, never remove anyone with symptoms.
+    operating_point: high_sensitivity
+    gate:
+      kind: metrics
+      basis: WHO TPP for a community triage test (minimal 90% sensitivity, 70% specificity) on held-out people;
+        no external-site set exists yet (CODA validation partition is scored only through Synapse)
+      min:
+        test_auc: 0.80
+        test_sensitivity: 0.90
+        test_specificity: 0.70
+
+  # ---- Modules beyond chest X-ray TB (non-commercial testing; licences recorded, non-blocking in research mode) ----
+  fracture_detect:
+    description: Bone X-ray (all regions) - is there a fracture, and where. Image-level score from the CarePlix head;
+      boxes from the detector are shown for reading only.
+    operating_point: high_sensitivity
+    gate:
+      kind: metrics
+      basis: Kuo et al., Radiology 2022 meta-analysis of fracture AI (pooled sensitivity 0.92, specificity 0.91).
+        Qure qMSK has no peer-reviewed accuracy figures; NICE HTG739 (2025) recommends fracture AI for research only.
+        Scored on the FracAtlas held-out split.
+      min:
+        test_auc: 0.90
+        test_sensitivity: 0.90
+        test_specificity: 0.75
+  ich_detect:
+    description: Non-contrast head CT - intracranial haemorrhage (any + subtypes), read-first triage
+    operating_point: high_sensitivity
+    gate:
+      kind: metrics
+      basis: Qure qER on CQ500 (Chilamkurthy et al., Lancet 2018, any-ICH AUC 0.94). CQ500 is external to the
+        model's RSNA 2019 training data; reference is the 3-radiologist majority read.
+      min:
+        external_auc: 0.94
+        external_sensitivity: 0.90
+        external_specificity: 0.70
+  nodule_detect:
+    description: Chest CT - lung nodule detection, location and size (feeds Fleischner follow-up in Track)
+    gate:
+      kind: metrics
+      basis: LUNA16 FROC on subset0, the only subset held out from the MONAI bundle's training
+      min:
+        external_cpm: 0.80
+        external_sensitivity_at_1fp: 0.85
+  lung_cancer_risk:
+    description: Chest CT - 1 to 6 year lung cancer risk from one low-dose CT (Sybil)
+    gate: {kind: manual_review}  # published on NLST, MGH and CGMH; no CarePlix test set yet (NLST access pending)
+  cac_score:
+    description: Chest CT - coronary artery calcium (Agatston) on non-gated scans
+    gate: {kind: manual_review}  # published NEJM AI 2025 (VA); no CarePlix test set with gated CAC reference yet
+  emphysema:
+    description: Chest CT - % of lung below -950 HU (LAA-950), a deterministic measurement inside the lung mask
+    gate: {kind: manual_review}
 
 models:
   medsiglip:
@@ -67,9 +122,9 @@ models:
   medgemma-2-26b:
     name: MedGemma 2 26B-A4B
     tier: core
-    checkpoint: google/medgemma-2-26B-A4B-it (served as 4-bit GGUF on CPU in the sandbox)
+    checkpoint: google/medgemma-2-26B-A4B-it (4-bit GGUF on an NVIDIA L4, careplix-woundos europe-west1)
     tasks: [report, second_opinion]
-    eval_key: medgemma_26b-q4-cpu
+    eval_key: medgemma_26b-q4
     where: cloud
     licence:
       weights: Health AI Developer Foundations terms of use
@@ -89,7 +144,7 @@ models:
     tier: core
     checkpoint: google/medgemma-2-E4B-it (4-bit GGUF)
     tasks: [report, second_opinion]
-    eval_key: medgemma_e4b-q4-local
+    eval_key: medgemma_e4b-q4
     where: local
     licence:
       weights: Health AI Developer Foundations terms of use
@@ -187,7 +242,7 @@ models:
     tier: candidate
     checkpoint: google/medgemma-1.5-4b-it (4-bit GGUF)
     tasks: [second_opinion]
-    eval_key: medgemma_1.5-4b-q4-cpu
+    eval_key: medgemma_1.5-4b-q4
     licence:
       weights: Health AI Developer Foundations terms of use
       url: https://developers.google.com/health-ai-developer-foundations/terms
@@ -212,6 +267,48 @@ models:
       checked: 2026-12-08 (gated on Hugging Face; same HAI-DEF terms)
       verified: false
 
+  hear:
+    name: Google HeAR (Health Acoustic Representations)
+    tier: core
+    checkpoint: google/hear-pytorch
+    tasks: []
+    note: Frozen audio backbone for the CarePlix cough heads (512-d embeddings of 2 s clips)
+    licence:
+      weights: Health AI Developer Foundations terms of use
+      url: https://developers.google.com/health-ai-developer-foundations/terms
+      commercial: allowed_with_conditions
+      conditions: [clinician in the loop (Prohibited Use Policy bars automated healthcare decisions),
+                   use must not make Google a medical-device manufacturer (§3.2),
+                   restrictions flow down to distributed derivatives (§3.1), Google may restrict or terminate (§4.6)]
+      checked: 2026-12-08 (model card; same HAI-DEF terms CarePlix signed off for MedSigLIP and MedGemma)
+      verified: false
+
+  cough-head-hear:
+    name: CarePlix cough head (HeAR probe)
+    tier: core
+    tasks: [cough_screen]
+    artifact: training/tb/artifacts/cough_head_hear.joblib
+    eval_key: cough_head_hear
+    depends_on: [hear]
+    training_data: [coda-tb]
+    licence:
+      weights: CarePlix proprietary
+      commercial: allowed
+      verified: true
+
+  cough-clinical-head-hear:
+    name: CarePlix cough + clinical head (HeAR probe)
+    tier: core
+    tasks: [cough_screen]
+    artifact: training/tb/artifacts/cough_head_hear-clinical.joblib
+    eval_key: cough_head_hear-clinical
+    depends_on: [hear]
+    training_data: [coda-tb]
+    licence:
+      weights: CarePlix proprietary
+      commercial: allowed
+      verified: true
+
   # Listed for evaluation; not integrated until checkpoint access, licence and performance are confirmed.
   tb-net:
     name: TB-Net (darwinai/TuberculosisNet)
@@ -222,13 +319,113 @@ models:
     licence: {weights: AGPL/GPL (inconsistent), commercial: copyleft_unclear, checked: 2026-12-08, verified: false,
               url: https://github.com/darwinai/TuberculosisNet}
   x-raydar:
-    name: X-Raydar (37 findings)
-    tier: benchmark
+    name: X-Raydar (37 chest X-ray findings, Lancet Digit Health 2024)
+    tier: core
+    checkpoint: dnamodel/xraydar-cv
     tasks: [findings]
-    integrated: false
+    eval_key: xraydar_cxr14
     licence: {weights: University of Warwick X-Raydar licence, commercial: prohibited, checked: 2026-12-08,
               verified: false, url: https://huggingface.co/dnamodel/xraydar-cv,
-              note: "commercial licence available via Warwick Ventures"}
+              note: "academic research and non-commercial evaluation only; commercial licence via Warwick Ventures"}
+
+  # ---- Bone X-ray (fractures) ----
+  fracture-head-raddino:
+    name: CarePlix fracture head (RAD-DINO probe)
+    tier: core
+    tasks: [fracture_detect]
+    artifact: training/msk/artifacts/fracture_head_raddino.joblib
+    eval_key: fracture_head_raddino
+    depends_on: [rad-dino]
+    training_data: [fracatlas]
+    licence: {weights: CarePlix proprietary, commercial: allowed, verified: true}
+  fracture-head-medsiglip:
+    name: CarePlix fracture head (MedSigLIP probe)
+    tier: core
+    tasks: [fracture_detect]
+    artifact: training/msk/artifacts/fracture_head_medsiglip.joblib
+    eval_key: fracture_head_medsiglip
+    depends_on: [medsiglip]
+    training_data: [fracatlas]
+    licence: {weights: CarePlix proprietary, commercial: allowed, verified: true}
+  fracture-head-concat:
+    name: CarePlix fracture head (RAD-DINO + MedSigLIP probe)
+    tier: core
+    tasks: [fracture_detect]
+    artifact: training/msk/artifacts/fracture_head_concat.joblib
+    eval_key: fracture_head_concat
+    depends_on: [rad-dino, medsiglip]
+    training_data: [fracatlas]
+    licence: {weights: CarePlix proprietary, commercial: allowed, verified: true}
+  fracture-yolov8s:
+    name: Bone fracture YOLOv8s (Ju & Cai, Sci Rep 2023)
+    tier: candidate
+    checkpoint: "fracture-yolov8s (RuiyangJu/Bone_Fracture_Detection_YOLOv8, GRAZPEDWRI-DX)"
+    tasks: []
+    note: Draws boxes only; never sets the fracture score. Trained on paediatric wrists, so external for FracAtlas.
+    training_data: [grazpedwri-dx]
+    licence: {weights: MIT (repository), runtime: ultralytics AGPL-3.0, commercial: copyleft, checked: 2026-12-08,
+              verified: false, url: https://github.com/RuiyangJu/Bone_Fracture_Detection_YOLOv8}
+
+  # ---- Head CT ----
+  ich-ianpan:
+    name: CT head haemorrhage detector (Ian Pan; MaxViT-Tiny slice classifier + sequence model)
+    tier: core
+    checkpoint: ianpan/ct-head-hemorrhage-detection
+    tasks: [ich_detect]
+    eval_key: ich_ianpan_cq500
+    training_data: [rsna-ich-2019]
+    licence: {weights: MIT, commercial: allowed, checked: 2026-12-08, verified: false,
+              url: https://huggingface.co/ianpan/ct-head-hemorrhage-detection,
+              note: "trained on RSNA ICH 2019 competition data (competition-use terms); check before any product use"}
+  totalseg-cerebral-bleed:
+    name: TotalSegmentator cerebral_bleed (haemorrhage volume)
+    tier: candidate
+    checkpoint: totalsegmentator/cerebral_bleed
+    tasks: []
+    note: Measures bleed volume in ml for flagged studies; not a detector.
+    licence: {code: Apache-2.0, commercial: unknown, checked: 2026-12-08, verified: false,
+              url: https://github.com/wasserth/TotalSegmentator,
+              note: "some TotalSegmentator subtasks need a separate licence; confirm cerebral_bleed's terms"}
+
+  # ---- Chest CT ----
+  monai-lung-nodule:
+    name: MONAI lung nodule detection (RetinaNet, LUNA16)
+    tier: core
+    checkpoint: monai/lung_nodule_ct_detection
+    tasks: [nodule_detect]
+    eval_key: monai_nodule_luna16
+    training_data: [luna16]
+    licence: {weights: Apache-2.0 (MONAI model zoo), commercial: allowed, checked: 2026-12-08, verified: false,
+              url: https://github.com/Project-MONAI/model-zoo/tree/dev/models/lung_nodule_ct_detection}
+  sybil:
+    name: Sybil (MIT Jameel Clinic; lung cancer risk from one LDCT, JCO 2023)
+    tier: core
+    checkpoint: sybil
+    tasks: [lung_cancer_risk]
+    training_data: [nlst]
+    licence: {code_and_weights: MIT, commercial: allowed, checked: 2026-12-08, verified: false,
+              url: https://github.com/reginabarzilaygroup/Sybil}
+  ai-cac:
+    name: AI-CAC (coronary calcium on non-gated chest CT, NEJM AI 2025)
+    tier: core
+    checkpoint: ai-cac
+    tasks: [cac_score]
+    licence: {code_and_weights: MIT (release v1.0.0), commercial: allowed, checked: 2026-12-08, verified: false,
+              note: "Hagopian et al., NEJM AI 2025; developed on VA non-gated CT"}
+  emphysema-laa950:
+    name: CarePlix emphysema measure (LAA-950 in the lung mask)
+    tier: core
+    checkpoint: emphysema-laa950
+    tasks: [emphysema]
+    depends_on: [lung-mask]
+    licence: {weights: none (deterministic HU threshold), commercial: allowed, verified: true}
+  lung-mask:
+    name: Lung mask for CT measurements
+    tier: core
+    checkpoint: lung-mask
+    tasks: []
+    note: TotalSegmentator `total --fast` lobes when installed, else a classical threshold mask
+    licence: {code: TotalSegmentator Apache-2.0, commercial: allowed, checked: 2026-12-08, verified: false}
   ark-plus:
     name: Ark+ (JLiang lab, ASU)
     tier: benchmark
@@ -246,6 +443,64 @@ models:
               note: "bundled tools (MAIRA-2, CheXagent, LLaVA-Med, RoentGen) are non-commercial; borrow the architecture, not the tool stack"}
 
 datasets:
+  fracatlas:
+    name: FracAtlas (Abedeen et al., Sci Data 2023), 4,083 musculoskeletal radiographs, 717 with fractures
+    url: https://doi.org/10.6084/m9.figshare.22363012
+    commercial: allowed
+    licence: CC BY 4.0 (attribution required)
+    checked: 2026-12-08
+    verified: false
+  grazpedwri-dx:
+    name: GRAZPEDWRI-DX paediatric wrist trauma radiographs (Nagy et al., Sci Data 2022)
+    url: https://doi.org/10.6084/m9.figshare.14825193
+    commercial: allowed
+    licence: CC BY 4.0
+    checked: 2026-12-08
+    verified: false
+  rsna-ich-2019:
+    name: RSNA Intracranial Hemorrhage Detection 2019 (Kaggle)
+    url: https://www.kaggle.com/c/rsna-intracranial-hemorrhage-detection
+    commercial: unclear
+    note: competition data under Kaggle competition rules; the model is MIT but its training data terms are narrower
+    checked: 2026-12-08
+    verified: false
+  cq500:
+    name: CQ500 head CT (Qure.ai / CARING, Chilamkurthy et al., Lancet 2018), 491 scans, 3-reader labels
+    url: http://headctstudy.qure.ai/dataset
+    commercial: prohibited
+    licence: CC BY-NC-SA 4.0 - evaluation only
+    checked: 2026-12-08
+    verified: false
+  luna16:
+    name: LUNA16 (subset of LIDC-IDRI), 888 chest CTs with nodule annotations
+    url: https://luna16.grand-challenge.org
+    commercial: allowed
+    licence: CC BY 4.0 (LUNA16), CC BY 3.0 (LIDC-IDRI)
+    checked: 2026-12-08
+    verified: false
+  nlst:
+    name: National Lung Screening Trial CT arm (NCI CDAS)
+    url: https://cdas.cancer.gov/nlst/
+    commercial: unclear
+    note: data use agreement; Sybil's training data, not redistributed by CarePlix
+    checked: 2026-12-08
+    verified: false
+  cxr14:
+    name: NIH ChestX-ray14 (Wang et al., CVPR 2017), 112,120 frontal radiographs, NLP-mined labels
+    url: https://nihcc.app.box.com/v/ChestXray-NIHCC
+    commercial: unclear
+    note: no restrictions stated by NIH; labels are text-mined and noisy (Oakden-Rayner 2019) - evaluation only
+    checked: 2026-12-08
+    verified: false
+  coda-tb:
+    name: CODA TB DREAM solicited cough set (Synapse syn31472953)
+    url: https://www.synapse.org/TBcough
+    commercial: unclear
+    note: 1,105 training participants (presumptive TB, adults with >= 2 weeks cough, 7 countries), sputum Xpert /
+          culture reference. Access needs a certified and validated Synapse account, an intended data use statement
+          and the dataset terms (no sharing, no re-identification). Not a basis for a commercial model.
+    checked: 2026-12-08
+    verified: false
   nih-shenzhen-montgomery:
     name: NIH/NLM Shenzhen + Montgomery TB CXR sets
     url: https://data.lhncbc.nlm.nih.gov/public/Tuberculosis-Chest-X-ray-Datasets/index.html

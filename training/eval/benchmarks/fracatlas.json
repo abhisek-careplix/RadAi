@@ -1,0 +1,617 @@
+{
+ "benchmark": "FracAtlas: image-level fracture detection on musculoskeletal radiographs (+ YOLO localisation)",
+ "module": "CarePlix RadAI bone X-ray fracture detection (research prototype, non-commercial testing)",
+ "generated": "2026-12-08",
+ "dataset": {
+  "name": "FracAtlas v7",
+  "n_images": 4083,
+  "n_fractured": 719,
+  "by_body_part": {
+   "hand": {
+    "n": 1281,
+    "fractured": 381
+   },
+   "hip": {
+    "n": 179,
+    "fractured": 10
+   },
+   "leg": {
+    "n": 2124,
+    "fractured": 212
+   },
+   "mixed": {
+    "n": 398,
+    "fractured": 106
+   },
+   "shoulder": {
+    "n": 101,
+    "fractured": 10
+   }
+  },
+  "citation": "Abedeen I. et al. FracAtlas: A Dataset for Fracture Classification, Localization and Segmentation of Musculoskeletal Radiographs. Sci Data 10, 521 (2023). doi:10.1038/s41597-023-02432-4",
+  "source": "https://doi.org/10.6084/m9.figshare.22363012.v7 (FracAtlas.zip, MD5 fe9da2c7c285915ebee69dfdab8fd396)",
+  "licence": "CC BY 4.0",
+  "split": {
+   "seed": 20261209,
+   "test_fraction": 0.2,
+   "stratified_by": "fractured x body part",
+   "n_dev": 3266,
+   "n_test": 817,
+   "test_fractured": 143
+  }
+ },
+ "protocol": "20% held-out TEST (stratified fractured x body part, fixed seed), 5-fold CV on DEV over C, thresholds at >=90% (standard) and >=95% (high_sensitivity) DEV out-of-fold sensitivity, refit on DEV, TEST scored once. AUC 95% CI: 2,000 stratified bootstrap resamples; sensitivity/specificity 95% CI: Wilson. Same TEST images for every engine.",
+ "engines": {
+  "fracture_head_raddino": {
+   "type": "CarePlix fracture head (logistic probe on frozen embeddings)",
+   "variant": "raddino",
+   "backbone": "microsoft/rad-dino",
+   "backbone_licence": "RAD-DINO: MIT (model card: research use only, not for clinical practice)",
+   "version": "fracture-head-raddino-20261208",
+   "artifact": "gs://careplix-labs-radai-models/artifacts/fracture_head_raddino.joblib",
+   "selected_C": 0.01,
+   "dev_oof_auc": 0.8505,
+   "n": 817,
+   "positives": 143,
+   "auc": 0.8856,
+   "auc_ci": [
+    0.8519,
+    0.9159
+   ],
+   "spec_at_90_sens": 0.6617,
+   "spec_at_95_sens": 0.4496,
+   "operating_points": {
+    "standard (dev OOF sensitivity >= 90%)": {
+     "threshold": 0.1732,
+     "sensitivity": 0.9301,
+     "sensitivity_ci": [
+      0.8761,
+      0.9616
+     ],
+     "specificity": 0.5104,
+     "specificity_ci": [
+      0.4727,
+      0.548
+     ],
+     "ppv": 0.2873,
+     "npv": 0.9718,
+     "tp": 133,
+     "fn": 10,
+     "tn": 344,
+     "fp": 330
+    },
+    "high_sensitivity (dev OOF sensitivity >= 95%)": {
+     "threshold": 0.0956,
+     "sensitivity": 0.965,
+     "sensitivity_ci": [
+      0.9208,
+      0.985
+     ],
+     "specificity": 0.3442,
+     "specificity_ci": [
+      0.3093,
+      0.3809
+     ],
+     "ppv": 0.2379,
+     "npv": 0.9789,
+     "tp": 138,
+     "fn": 5,
+     "tn": 232,
+     "fp": 442
+    }
+   },
+   "calibration": {
+    "brier": 0.1183,
+    "ece": 0.1462
+   },
+   "by_body_part": {
+    "hand": {
+     "n": 256,
+     "positives": 76,
+     "auc": 0.8085,
+     "auc_ci": [
+      0.7432,
+      0.8686
+     ],
+     "sensitivity": 0.9737,
+     "sensitivity_ci": [
+      0.909,
+      0.9928
+     ],
+     "specificity": 0.1111,
+     "specificity_ci": [
+      0.0731,
+      0.1654
+     ]
+    },
+    "hip": {
+     "n": 36,
+     "positives": 2,
+     "auc": null,
+     "reason": "fewer than 5 fractured or non-fractured images"
+    },
+    "leg": {
+     "n": 425,
+     "positives": 42,
+     "auc": 0.9053,
+     "auc_ci": [
+      0.8359,
+      0.9608
+     ],
+     "sensitivity": 0.8571,
+     "sensitivity_ci": [
+      0.7216,
+      0.9328
+     ],
+     "specificity": 0.6632,
+     "specificity_ci": [
+      0.6144,
+      0.7087
+     ]
+    },
+    "mixed": {
+     "n": 80,
+     "positives": 21,
+     "auc": 0.8265,
+     "auc_ci": [
+      0.7151,
+      0.9225
+     ],
+     "sensitivity": 0.9048,
+     "sensitivity_ci": [
+      0.7109,
+      0.9735
+     ],
+     "specificity": 0.4576,
+     "specificity_ci": [
+      0.337,
+      0.5834
+     ]
+    },
+    "shoulder": {
+     "n": 20,
+     "positives": 2,
+     "auc": null,
+     "reason": "fewer than 5 fractured or non-fractured images"
+    }
+   },
+   "timing": {
+    "head_ms_per_image": 0.005,
+    "backbones": {
+     "raddino": {
+      "what": "raddino embedding (api/app/models/raddino.py)",
+      "hardware": "GCP n2-standard-16 (Cascade Lake), CPU only, shared with other jobs (load average 20-40 during extraction), so these are pessimistic",
+      "1_thread": {
+       "n": 2200,
+       "median_s": 20.2457,
+       "p90_s": 28.2569
+      },
+      "2_threads": {
+       "n": 359,
+       "median_s": 2.4568,
+       "p90_s": 2.5218
+      },
+      "6_threads": {
+       "n": 1524,
+       "median_s": 0.9514,
+       "p90_s": 4.6278
+      }
+     }
+    }
+   }
+  },
+  "fracture_yolo": {
+   "type": "external open detector (not trained on FracAtlas)",
+   "model": "fracture-yolov8s (RuiyangJu/Bone_Fracture_Detection_YOLOv8, GRAZPEDWRI-DX)",
+   "weights": "gs://careplix-labs-radai-models/plain/fracture-yolov8/best.pt",
+   "source": "https://github.com/RuiyangJu/Bone_Fracture_Detection_YOLOv8/releases/tag/Trained_model (yolov8s_640sz_SGD)",
+   "citation": "Ju R-Y, Cai W. Fracture detection in pediatric wrist trauma X-ray images using YOLOv8 algorithm. Sci Rep 13, 20077 (2023). doi:10.1038/s41598-023-47460-7",
+   "licence": "weights: MIT (repo), trained on GRAZPEDWRI-DX (CC BY 4.0); runtime: ultralytics AGPL-3.0, research testing only",
+   "image_score": "max 'fracture' box confidence (conf >= 0.001; 0 when no box)",
+   "n": 817,
+   "positives": 143,
+   "auc": 0.6129,
+   "auc_ci": [
+    0.5619,
+    0.6635
+   ],
+   "spec_at_90_sens": 0.2448,
+   "spec_at_95_sens": 0.0,
+   "operating_points": {
+    "default box confidence 0.25": {
+     "threshold": 0.25,
+     "sensitivity": 0.2587,
+     "sensitivity_ci": [
+      0.1939,
+      0.3362
+     ],
+     "specificity": 0.8412,
+     "specificity_ci": [
+      0.8117,
+      0.8669
+     ],
+     "ppv": 0.2569,
+     "npv": 0.8425,
+     "tp": 37,
+     "fn": 106,
+     "tn": 567,
+     "fp": 107
+    },
+    "dev-calibrated standard (dev sensitivity >= 90%)": {
+     "threshold": 0.0014,
+     "sensitivity": 0.9161,
+     "sensitivity_ci": [
+      0.8591,
+      0.9513
+     ],
+     "specificity": 0.1721,
+     "specificity_ci": [
+      0.1455,
+      0.2024
+     ],
+     "ppv": 0.1901,
+     "npv": 0.9062,
+     "tp": 131,
+     "fn": 12,
+     "tn": 116,
+     "fp": 558
+    },
+    "dev-calibrated high_sensitivity (dev sensitivity >= 95%)": {
+     "threshold": 0.0,
+     "sensitivity": 1.0,
+     "sensitivity_ci": [
+      0.9738,
+      1.0
+     ],
+     "specificity": 0.0,
+     "specificity_ci": [
+      0.0,
+      0.0057
+     ],
+     "ppv": 0.175,
+     "npv": null,
+     "tp": 143,
+     "fn": 0,
+     "tn": 0,
+     "fp": 674
+    }
+   },
+   "by_body_part": {
+    "hand": {
+     "n": 256,
+     "positives": 76,
+     "auc": 0.6401,
+     "auc_ci": [
+      0.5678,
+      0.7134
+     ],
+     "sensitivity": 0.1184,
+     "sensitivity_ci": [
+      0.0636,
+      0.21
+     ],
+     "specificity": 0.9611,
+     "specificity_ci": [
+      0.9219,
+      0.981
+     ]
+    },
+    "hip": {
+     "n": 36,
+     "positives": 2,
+     "auc": null,
+     "reason": "fewer than 5 fractured or non-fractured images"
+    },
+    "leg": {
+     "n": 425,
+     "positives": 42,
+     "auc": 0.6783,
+     "auc_ci": [
+      0.5972,
+      0.7605
+     ],
+     "sensitivity": 0.4048,
+     "sensitivity_ci": [
+      0.2704,
+      0.5551
+     ],
+     "specificity": 0.8146,
+     "specificity_ci": [
+      0.7726,
+      0.8503
+     ]
+    },
+    "mixed": {
+     "n": 80,
+     "positives": 21,
+     "auc": 0.6247,
+     "auc_ci": [
+      0.4899,
+      0.749
+     ],
+     "sensitivity": 0.4762,
+     "sensitivity_ci": [
+      0.2834,
+      0.6763
+     ],
+     "specificity": 0.678,
+     "specificity_ci": [
+      0.551,
+      0.7831
+     ]
+    },
+    "shoulder": {
+     "n": 20,
+     "positives": 2,
+     "auc": null,
+     "reason": "fewer than 5 fractured or non-fractured images"
+    }
+   },
+   "all_images": {
+    "n": 4083,
+    "positives": 719,
+    "auc": 0.604,
+    "auc_ci": [
+     0.5805,
+     0.6272
+    ],
+    "at_conf_0.25": {
+     "threshold": 0.25,
+     "sensitivity": 0.3199,
+     "sensitivity_ci": [
+      0.2868,
+      0.3549
+     ],
+     "specificity": 0.8365,
+     "specificity_ci": [
+      0.8236,
+      0.8486
+     ],
+     "ppv": 0.2949,
+     "npv": 0.852,
+     "tp": 230,
+     "fn": 489,
+     "tn": 2814,
+     "fp": 550
+    },
+    "by_body_part": {
+     "hand": {
+      "n": 1281,
+      "positives": 381,
+      "auc": 0.6169,
+      "auc_ci": [
+       0.5813,
+       0.6504
+      ],
+      "sensitivity": 0.168,
+      "sensitivity_ci": [
+       0.1338,
+       0.2088
+      ],
+      "specificity": 0.9444,
+      "specificity_ci": [
+       0.9275,
+       0.9576
+      ]
+     },
+     "hip": {
+      "n": 179,
+      "positives": 10,
+      "auc": 0.6414,
+      "auc_ci": [
+       0.4336,
+       0.8285
+      ],
+      "sensitivity": 0.4,
+      "sensitivity_ci": [
+       0.1682,
+       0.6873
+      ],
+      "specificity": 0.7219,
+      "specificity_ci": [
+       0.65,
+       0.7839
+      ]
+     },
+     "leg": {
+      "n": 2124,
+      "positives": 212,
+      "auc": 0.6863,
+      "auc_ci": [
+       0.6476,
+       0.7258
+      ],
+      "sensitivity": 0.467,
+      "sensitivity_ci": [
+       0.401,
+       0.5341
+      ],
+      "specificity": 0.8154,
+      "specificity_ci": [
+       0.7974,
+       0.8321
+      ]
+     },
+     "mixed": {
+      "n": 398,
+      "positives": 106,
+      "auc": 0.6636,
+      "auc_ci": [
+       0.6011,
+       0.7233
+      ],
+      "sensitivity": 0.5472,
+      "sensitivity_ci": [
+       0.4524,
+       0.6386
+      ],
+      "specificity": 0.7226,
+      "specificity_ci": [
+       0.6686,
+       0.7708
+      ]
+     },
+     "shoulder": {
+      "n": 101,
+      "positives": 10,
+      "auc": 0.7495,
+      "auc_ci": [
+       0.5791,
+       0.8923
+      ],
+      "sensitivity": 0.5,
+      "sensitivity_ci": [
+       0.2366,
+       0.7634
+      ],
+      "specificity": 0.7912,
+      "specificity_ci": [
+       0.6968,
+       0.8621
+      ]
+     }
+    },
+    "note": "all 4,083 FracAtlas images are external to this model"
+   },
+   "localisation_test": {
+    "ap50": 0.0496,
+    "gt_boxes": 186,
+    "detections_scored": 4614,
+    "at_conf_0.25_iou_0.5": {
+     "box_recall": 0.1129,
+     "image_hit_rate": 0.1119,
+     "fractured_images": 143
+    },
+    "at_conf_0.25_iou_0.25": {
+     "box_recall": 0.1559,
+     "image_hit_rate": 0.1678,
+     "fractured_images": 143
+    },
+    "note": "FracAtlas boxes vs boxes from a model trained on another dataset's box convention"
+   },
+   "timing": {
+    "what": "YOLO predict at imgsz 640 incl. letterbox + NMS",
+    "hardware": "GCP n2-standard-16 (Cascade Lake), CPU only, shared with other jobs (load average 20-40 during extraction), so these are pessimistic",
+    "1_thread": {
+     "n": 3630,
+     "median_s": 14.159,
+     "p90_s": 16.0684
+    },
+    "2_threads": {
+     "n": 453,
+     "median_s": 0.8858,
+     "p90_s": 4.0943
+    }
+   }
+  }
+ },
+ "selected_for_api": {
+  "engine": "fracture_head_raddino",
+  "rule": "highest held-out TEST AUC (as specified; see caveats)",
+  "dev_oof_auc_ranking": [
+   "raddino"
+  ]
+ },
+ "comparison_test": {
+  "best_head": "fracture_head_raddino",
+  "vs": "fracture_yolo",
+  "n": 817,
+  "auc_difference": 0.2727,
+  "ci": [
+   0.2149,
+   0.33
+  ],
+  "bootstrap_p_two_sided": 0.0
+ },
+ "near_duplicate_check": {
+  "method": "nearest DEV neighbour of each TEST image, cosine of dev-mean-centred RAD-DINO embeddings",
+  "threshold": 0.95,
+  "test_images_with_near_identical_dev_neighbour": 80,
+  "of_which_fractured": 13,
+  "nn_cosine_percentiles": {
+   "5": 0.6932,
+   "25": 0.8062,
+   "50": 0.8654,
+   "75": 0.9084,
+   "95": 1.0,
+   "99": 1.0
+  },
+  "auc_without_them": {
+   "fracture_head_raddino": {
+    "n": 737,
+    "positives": 130,
+    "auc": 0.8883,
+    "auc_ci": [
+     0.8553,
+     0.9197
+    ]
+   },
+   "fracture_yolo": {
+    "n": 737,
+    "positives": 130,
+    "auc": 0.6236,
+    "auc_ci": [
+     0.5738,
+     0.6752
+    ]
+   }
+  }
+ },
+ "api_end_to_end": {
+  "what": "api/app/models/fracture.py run(): best head incl. backbone embedding(s) + YOLO boxes",
+  "n": 20,
+  "variant_used": "raddino",
+  "median_total_s": 0.7022,
+  "median_head_ms_incl_embedding": 638.0,
+  "median_yolo_ms": 66.0,
+  "max_abs_score_difference_vs_benchmark": 0.0,
+  "errors": [],
+  "hardware": "GCP VM CPU only, 8 torch threads, shared with other jobs"
+ },
+ "competitor_published": {
+  "Qure.ai qMSK": {
+   "peer_reviewed_fracture_metrics": "not found",
+   "fda_510k": "not found (no Qure.ai musculoskeletal/fracture X-ray 510(k) located; Qure.ai clearances found are head CT qER and chest X-ray qXR products)",
+   "nice": "NICE HTG739 (14 Jan 2025, AI to help detect fractures on X-rays in urgent care): qMSK may be used only in research in adults; NICE identified no studies of qMSK comparing reading with and without the technology. No accuracy figures reported for qMSK.",
+   "vendor_claim": "qure.ai product page states >0.9 sensitivity for signs of fracture, with no dataset, reference standard or specificity: not comparable, not used",
+   "searched": "2026-12-08: PubMed, web search (FDA 510(k) database pages, NICE, qure.ai)"
+  }
+ },
+ "sources_and_licences": [
+  {
+   "item": "FracAtlas v7",
+   "licence": "CC BY 4.0",
+   "use": "training (DEV) and evaluation (TEST)"
+  },
+  {
+   "item": "RAD-DINO (microsoft/rad-dino)",
+   "licence": "MIT; model card: research use only, not for clinical practice",
+   "use": "frozen backbone"
+  },
+  {
+   "item": "MedSigLIP (google/medsiglip-448)",
+   "licence": "Health AI Developer Foundations terms",
+   "use": "frozen backbone"
+  },
+  {
+   "item": "YOLOv8s fracture weights (RuiyangJu/Bone_Fracture_Detection_YOLOv8 release Trained_model)",
+   "licence": "repository MIT; trained on GRAZPEDWRI-DX (Nagy E. et al., Sci Data 9, 222 (2022), CC BY 4.0)",
+   "use": "external localiser, evaluated only"
+  },
+  {
+   "item": "ultralytics (YOLO runtime)",
+   "licence": "AGPL-3.0",
+   "use": "inference only; fine for research testing, needs an Enterprise licence or replacement before any commercial or closed-source deployment"
+  }
+ ],
+ "caveats": [
+  "Internal test only: TEST images come from the same three Bangladeshi hospitals as the training images. No external test set was available for the heads; expect lower performance elsewhere.",
+  "FracAtlas publishes no patient ids: views of one patient can sit in both DEV and TEST (see near_duplicate_check), which can inflate the head AUCs.",
+  "The API head is chosen by TEST AUC (as specified), a mild optimistic bias for the chosen head; the DEV out-of-fold ranking is reported alongside.",
+  "Image-level labels only: the heads say whether a fracture is present, not where; boxes come from YOLO.",
+  "YOLO is external for FracAtlas (trained on paediatric wrist radiographs from one Austrian centre); its max-box confidence is a proxy image score, not what the model was trained to output.",
+  "Hip and shoulder have very few fractured TEST images; their per-part metrics are not estimable.",
+  "Embeddings use the backbones' standard preprocessing (RAD-DINO centre-crops the shortest side), so fractures at the edges of elongated images may be cropped out for the RAD-DINO head.",
+  "Research prototype for non-commercial testing; not a medical device; not for clinical use."
+ ]
+}

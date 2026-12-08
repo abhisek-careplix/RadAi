@@ -22,8 +22,8 @@ class Settings(BaseSettings):
     orthanc_password: str = "radai"
     webhook_token: str = "change-me"  # shared secret Orthanc's Lua hook sends with new-study events
 
-    # Which engines run. Comma separated: xrv,raddino,medsiglip,tb,medgemma,gemini
-    radai_models: str = "xrv,raddino,medsiglip,tb,medgemma,gemini"
+    # Which engines run. Comma separated: xrv,raddino,medsiglip,tb,medgemma,gemini,hear
+    radai_models: str = "xrv,xraydar,raddino,medsiglip,tb,medgemma,gemini,hear"
     device: str = ""  # cuda | mps | cpu; auto when empty
 
     # MedGemma 2 behind any OpenAI-compatible server (llama.cpp locally, vLLM on a GPU)
@@ -47,6 +47,15 @@ class Settings(BaseSettings):
     xrv_weights: str = "densenet121-res224-all"
     medsiglip_id: str = "google/medsiglip-448"
     raddino_id: str = "microsoft/rad-dino"
+    hear_id: str = "google/hear-pytorch"  # cough embeddings (Google HeAR, HAI-DEF terms)
+    xraydar_id: str = "dnamodel/xraydar-cv"  # 37 chest X-ray findings (X-Raydar)
+    # CT service (radai-ct): head CT and chest CT modules. Empty = CT studies are stored but not analysed.
+    ct_url: str = ""
+    ct_auth: str = ""  # "google": private Cloud Run service, send an ID token
+    ct_timeout_s: float = 900
+    # pacs: the CT service pulls the series from Orthanc by id (no 32 MB Cloud Run request cap); upload: post bytes
+    ct_source: str = "upload"
+    max_audio_mb: int = 10
     # Trained artifacts (TB heads) and the accuracy report; on Cloud Run these live in the models bucket
     artifacts_dir: Path = RADAI_ROOT / "training" / "tb" / "artifacts"
     accuracy_path: Path = RADAI_ROOT / "training" / "eval" / "accuracy.json"

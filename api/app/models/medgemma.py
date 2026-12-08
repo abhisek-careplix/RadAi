@@ -87,6 +87,47 @@ def draft_from_verified(im: Image.Image, verified: dict) -> dict:
             "patient_summary": str(out["patient_summary"])[:1500], "model": j.get("model", s.medgemma_model)}
 
 
+MODULE_PROMPT = """You are drafting a {exam} report for a radiologist to review and sign.
+Write the report ONLY from the verified findings below. Do not add any abnormality, diagnosis, measurement or
+recommendation that is not in the list. Flagged findings are AI screening flags awaiting radiologist
+confirmation: describe them as "flagged by the screening model", never as confirmed diagnoses. Report
+measurements exactly as given. If nothing is flagged, say that no screening flags were raised and that the
+study still requires full radiologist review.
+Only the findings listed (flagged or not flagged) were assessed. Never describe any other structure or finding,
+and never call anything normal, intact, unremarkable or clear: say only which listed findings the screening
+model did or did not flag.
+
+Verified findings (from CarePlix's pipeline):
+{verified}
+
+Return JSON with:
+- "findings": 2-6 short sentences for the FINDINGS section
+- "impression": 1-3 short numbered points
+- "patient_summary": 2-3 plain-language sentences for the patient, no jargon, no diagnosis
+"""
+
+
+def draft_module(exam: str, verified: dict, im: Image.Image | None = None) -> dict:
+    """Report draft for bone X-ray, head CT and chest CT modules (image optional: CT is drafted from text)."""
+    s = get_settings()
+    content: list[dict] = []
+    if im is not None:
+        content.append({"type": "image_url", "image_url": {"url": data_uri(im, 896, "JPEG")}})
+    content.append({"type": "text", "text": MODULE_PROMPT.format(exam=exam, verified=json.dumps(verified, indent=1))})
+    body = {"model": s.medgemma_model, "messages": [{"role": "user", "content": content}], "temperature": 0.1,
+            "max_tokens": 700, "chat_template_kwargs": {"enable_thinking": False},
+            "response_format": {"type": "json_schema", "json_schema": {"name": "report", "schema": SCHEMA}}}
+    r = httpx.post(s.medgemma_url.rstrip("/") + "/chat/completions", json=body, headers=_headers(),
+                   timeout=s.medgemma_timeout_s)
+    r.raise_for_status()
+    j = r.json()
+    text = j["choices"][0]["message"].get("content") or ""
+    m = re.search(r"\{.*\}", text, re.S)
+    out = json.loads(m.group(0) if m else text)
+    return {"findings": str(out["findings"])[:4000], "impression": str(out["impression"])[:2000],
+            "patient_summary": str(out["patient_summary"])[:1500], "model": j.get("model", s.medgemma_model)}
+
+
 # ---- Model panel: an independent TB read, asked exactly as in training/eval/evaluate.py ----
 
 READ_QUESTION = (

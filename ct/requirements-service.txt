@@ -1,0 +1,23 @@
+# radai-ct service image (Cloud Run): requirements-head.txt + requirements-chest.txt with one version per package.
+# torch / torchvision are installed first from the CPU index (Dockerfile); Sybil is installed after with --no-deps.
+# Conflicts resolved here:
+#   torch 2.6.0 / torchvision 0.21.0 - head's tested pair; chest pins Sybil at a commit with the torch>=2.6 fix
+#   numpy 1.26.4                     - MONAI 1.4 needs numpy<2
+#   opencv-python-headless 4.11      - 4.12+ needs numpy>=2
+timm==1.0.22
+einops==0.8.2
+opencv-python-headless==4.11.0.86
+safetensors==0.7.0
+huggingface_hub>=0.30,<3
+skp @ git+https://github.com/i-pan/ct-head-hemorrhage-detection.git@914c57ddd5d6603acfd87e186560e48254486655
+TotalSegmentator==2.18.0
+nnunetv2==2.8.1
+monai==1.4.0
+numpy==1.26.4
+pydicom==3.0.1
+SimpleITK==2.4.1
+nibabel==5.4.2
+scipy==1.17.1
+requests>=2.31
+torchio==1.2.1
+pylibjpeg[all]>=2.0

@@ -81,6 +81,25 @@ def triage(quality: dict, tb: dict, disagree: list[dict], primary_validated: boo
     return {"priority": "review first" if urgent else "routine", "reasons": reasons}
 
 
+def escalate_for_findings(tri: dict, findings: list[dict]) -> dict:
+    """Findings can only raise priority: an urgent or critical finding over threshold makes a routine study
+    read-first. A manual-read study stays manual read, with the findings added as reasons."""
+    hot = [f for f in findings if f.get("flag") and f.get("urgency") in ("urgent", "critical")]
+    if not hot:
+        return tri
+    reasons = list(tri["reasons"])
+    for f in hot:
+        label = "" if f.get("validated") else " (research only, findings model not gate-cleared)"
+        reasons.append(f"{f['name']} ({f['urgency']}, {f['score']:.2f}){label}")
+    prio = "review first" if tri["priority"] == "routine" else tri["priority"]
+    return {"priority": prio, "reasons": reasons}
+
+
+def concepts_of(names: list[str]) -> set[str]:
+    """Report concepts a list of finding names supports (so the post-check accepts sentences about them)."""
+    return {c for n in names for c, pat in CONCEPTS.items() if re.search(pat, n, re.I)}
+
+
 # ---- unsupported-statement check on the drafted report ----
 
 CONCEPTS = {

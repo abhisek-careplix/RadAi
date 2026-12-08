@@ -1,0 +1,22 @@
+[project]
+name = "radai-ct"
+version = "0.1.0"
+description = "CarePlix CT service: head CT and chest CT modules (research prototype)"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "python-multipart>=0.0.12",
+  "numpy>=1.26",
+  "pydicom>=3.0",
+  "pylibjpeg[all]>=2.0",
+  "SimpleITK>=2.4",
+  "nibabel>=5.2",
+  "scipy>=1.13",
+  "scikit-image>=0.24",
+  "torch>=2.5",
+]
+# Module-specific model dependencies are listed in requirements-head.txt and requirements-chest.txt.
+
+[tool.uv]
+package = false

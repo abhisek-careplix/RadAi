@@ -126,11 +126,15 @@ weights() {
   if ! g secrets describe hf-token >/dev/null 2>&1; then
     echo "  skipped: create the hf-token secret first (see header), then re-run: $0 weights"; return
   fi
-  if gcloud storage ls "gs://$BUCKET/plain/medsiglip-448/config.json" >/dev/null 2>&1; then echo "  already present"; return; fi
   for sa_ in "$NUM-compute@developer.gserviceaccount.com" "$NUM@cloudbuild.gserviceaccount.com"; do
     g secrets add-iam-policy-binding hf-token --member "serviceAccount:$sa_" --role roles/secretmanager.secretAccessor >/dev/null 2>&1 || true
   done
-  g builds submit --no-source --config "$ROOT/deploy/gcp/cloudbuild-weights.yaml" --region "$REGION" --substitutions "_BUCKET=$BUCKET"
+  if ! gcloud storage ls "gs://$BUCKET/plain/medsiglip-448/config.json" >/dev/null 2>&1; then
+    g builds submit --no-source --config "$ROOT/deploy/gcp/cloudbuild-weights.yaml" --region "$REGION" --substitutions "_BUCKET=$BUCKET"
+  fi
+  log "Google HeAR -> gs://$BUCKET/plain/hear-pytorch (gated: accept HAI-DEF terms for google/hear-pytorch first)"
+  if gcloud storage ls "gs://$BUCKET/plain/hear-pytorch/config.json" >/dev/null 2>&1; then echo "  already present"
+  else g builds submit --no-source --config "$ROOT/deploy/gcp/cloudbuild-hear.yaml" --region "$REGION" --substitutions "_BUCKET=$BUCKET"; fi
 }
 
 build() {
@@ -172,11 +176,14 @@ deploy() {
   fi
 
   log "radai-api (CPU; CarePlix Engine with MedSigLIP + TB head; Gemini via Vertex AI)"
+  # keep the CT service link across redeploys (set-env-vars replaces every variable)
+  local ctenv=""; local cturl; cturl=$(g run services describe radai-ct --region "$REGION" --format='value(status.url)' 2>/dev/null || true)
+  [ -n "$cturl" ] && ctenv="@CT_URL=$cturl@CT_AUTH=google@CT_SOURCE=pacs@CT_TIMEOUT_S=3500"
   g run deploy radai-api --image "$AR/api:latest" $common --service-account "$(sa api)" \
     --no-allow-unauthenticated --cpu 8 --memory 16Gi --no-cpu-throttling --cpu-boost --concurrency 8 --timeout 900 \
     --add-cloudsql-instances "$CONN" \
     --add-volume "name=models,type=cloud-storage,bucket=$BUCKET,readonly=true" --add-volume-mount "volume=models,mount-path=/models" \
-    --set-env-vars "^@^RADAI_MODELS=medsiglip,raddino,xrv,tb,medgemma,gemini@ENGINE_MODE=research@ORTHANC_URL=$ORTHANC@ORTHANC_AUTH=google@ORTHANC_PUBLIC_URL=$WEB/orthanc@MEDGEMMA_URL=$MGURL/v1@MEDGEMMA_AUTH=google@MEDGEMMA_MODEL=$MG_DRAFT@MEDGEMMA_READERS=$MG_READERS@MEDGEMMA_TIMEOUT_S=600@GOOGLE_GENAI_USE_VERTEXAI=true@GOOGLE_CLOUD_PROJECT=$PROJECT@GOOGLE_CLOUD_LOCATION=$REGION@GEMINI_MODEL=$GEMINI_MODEL@GEMINI_LOCATION=us@MEDSIGLIP_ID=/models/plain/medsiglip-448@RADDINO_ID=/models/plain/rad-dino@HF_HUB_OFFLINE=1@DB_POOL_SIZE=2@ARTIFACTS_DIR=/models/artifacts@ACCURACY_PATH=/models/artifacts/accuracy.json@CORS_ORIGINS=$WEB" \
+    --set-env-vars "^@^RADAI_MODELS=medsiglip,raddino,xrv,xraydar,tb,medgemma,gemini,hear@HEAR_ID=/models/plain/hear-pytorch@XRAYDAR_ID=/models/plain/xraydar-cv@FRACTURE_YOLO=/models/plain/fracture-yolov8/best.pt@YOLO_CONFIG_DIR=/tmp/ultralytics@ENGINE_MODE=research@ORTHANC_URL=$ORTHANC@ORTHANC_AUTH=google@ORTHANC_PUBLIC_URL=$WEB/orthanc@MEDGEMMA_URL=$MGURL/v1@MEDGEMMA_AUTH=google@MEDGEMMA_MODEL=$MG_DRAFT@MEDGEMMA_READERS=$MG_READERS@MEDGEMMA_TIMEOUT_S=600@GOOGLE_GENAI_USE_VERTEXAI=true@GOOGLE_CLOUD_PROJECT=$PROJECT@GOOGLE_CLOUD_LOCATION=$REGION@GEMINI_MODEL=$GEMINI_MODEL@GEMINI_LOCATION=us@MEDSIGLIP_ID=/models/plain/medsiglip-448@RADDINO_ID=/models/plain/rad-dino@HF_HUB_OFFLINE=1@DB_POOL_SIZE=2@ARTIFACTS_DIR=/models/artifacts@ACCURACY_PATH=/models/artifacts/accuracy.json@CORS_ORIGINS=$WEB$ctenv" \
     --set-secrets "DATABASE_URL=radai-database-url:latest,ORTHANC_PASSWORD=radai-orthanc-password:latest,WEBHOOK_TOKEN=radai-webhook-token:latest"
 
   log "radai-web (IAP: Google sign-in for $IAP_MEMBERS)"
@@ -214,10 +221,30 @@ job() {
     --cpu 8 --memory 16Gi --task-timeout 3h --max-retries 0 --execution-environment gen2 \
     --add-volume "name=models,type=cloud-storage,bucket=$BUCKET" --add-volume-mount "volume=models,mount-path=/models" \
     --command sh --args /app/training/cloud_job.sh \
-    --set-env-vars "^@^GOOGLE_GENAI_USE_VERTEXAI=true@GOOGLE_CLOUD_PROJECT=$PROJECT@GEMINI_MODEL=$GEMINI_MODEL@GEMINI_LOCATION=us@MEDGEMMA_URL=$MGURL/v1@MEDGEMMA_AUTH=google@OMP_NUM_THREADS=8@MEDSIGLIP_ID=/models/plain/medsiglip-448@RADDINO_ID=/models/plain/rad-dino"
+    --set-env-vars "^@^GOOGLE_GENAI_USE_VERTEXAI=true@GOOGLE_CLOUD_PROJECT=$PROJECT@GEMINI_MODEL=$GEMINI_MODEL@GEMINI_LOCATION=us@MEDGEMMA_URL=$MGURL/v1@MEDGEMMA_AUTH=google@OMP_NUM_THREADS=8@MEDSIGLIP_ID=/models/plain/medsiglip-448@RADDINO_ID=/models/plain/rad-dino@HEAR_ID=/models/plain/hear-pytorch"
+  if g secrets describe synapse-token >/dev/null 2>&1; then  # CODA TB cough data (see training/cough/download_coda.py)
+    g secrets add-iam-policy-binding synapse-token --member "serviceAccount:$(sa train)" --role roles/secretmanager.secretAccessor >/dev/null
+    g run jobs update radai-train --region "$REGION" --update-secrets "SYNAPSE_AUTH_TOKEN=synapse-token:latest" >/dev/null
+  fi
   g run services add-iam-policy-binding radai-medgemma --region "$REGION" --member "serviceAccount:$(sa train)" --role roles/run.invoker >/dev/null
   [ "$MG_GPU" = 1 ] && g run services add-iam-policy-binding radai-medgemma-gpu --region "$REGION" --member "serviceAccount:$(sa train)" --role roles/run.invoker >/dev/null
   echo "  run: gcloud run jobs execute radai-train --region $REGION --project $PROJECT [--update-env-vars STEPS=...]"
+}
+
+ct() {
+  log "radai-ct: head CT + chest CT models (CPU, 8 vCPU / 32 GiB, scales to zero)"
+  g builds submit "$ROOT/ct" --tag "$AR/ct:latest" --region "$REGION"
+  g run deploy radai-ct --image "$AR/ct:latest" --region "$REGION" --service-account "$(sa api)" $LABELS \
+    --no-allow-unauthenticated --cpu 8 --memory 32Gi --cpu-boost --min-instances 0 --max-instances 1 \
+    --concurrency 1 --timeout 3600 --execution-environment gen2 \
+    --add-volume "name=models,type=cloud-storage,bucket=$BUCKET,readonly=true" --add-volume-mount "volume=models,mount-path=/models" \
+    --set-env-vars "^@^OMP_NUM_THREADS=8@HF_HUB_OFFLINE=1@ICH_MODEL_DIR=/models/plain/ct-head-hemorrhage-detection/21d5a897c690ecd5da75fca444cbf0c73646a1dc@HEAD_BLEED_VOLUME=off@CHEST_NODULE_BUNDLE=/models/plain/lung_nodule_ct_detection@SYBIL_CACHE=/models/plain/sybil@AICAC_WEIGHTS=/models/plain/ai-cac/ai_cac_v1.0.0_model_only.pt@TOTALSEG_HOME_DIR=/tmp/totalseg@TORCH_HOME=/tmp/torch@ORTHANC_URL=$ORTHANC@ORTHANC_USER=radai@ORTHANC_AUTH=google" \
+    --set-secrets "ORTHANC_PASSWORD=radai-orthanc-password:latest"
+  g run services add-iam-policy-binding radai-ct --region "$REGION" --member "serviceAccount:$(sa api)" --role roles/run.invoker >/dev/null
+  local url; url=$(g run services describe radai-ct --region "$REGION" --format='value(status.url)')
+  # a cold chest CT (lung mask, nodules, Sybil ensemble, AI-CAC) on 8 CPUs takes over 15 minutes: allow up to an hour
+  g run services update radai-api --region "$REGION" --update-env-vars "CT_URL=$url,CT_AUTH=google,CT_SOURCE=pacs,CT_TIMEOUT_S=3500" >/dev/null
+  echo "  radai-api now sends head and chest CT studies to $url"
 }
 
 warm() {
@@ -248,7 +275,8 @@ case "$STEP" in
   warm) warm ;;
   cool) cool ;;
   job) job ;;
+  ct) ct ;;
   deploy) deploy ;;
   all) foundation; weights; build; deploy; data; job ;;
-  *) echo "usage: $0 [foundation|budget|weights|build|deploy|data|job|warm|cool|all]"; exit 2 ;;
+  *) echo "usage: $0 [foundation|budget|weights|build|deploy|data|job|ct|warm|cool|all]"; exit 2 ;;
 esac

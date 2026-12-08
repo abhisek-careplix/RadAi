@@ -34,12 +34,15 @@ models = [
   "matplotlib>=3.9",
   "joblib>=1.4",
   "pyyaml>=6",
+  # bone X-ray fracture boxes (YOLOv8). ultralytics is AGPL-3.0: research testing only, see registry fracture-yolov8s
+  "ultralytics>=8.3",
 ]
 
 training = [
   "mlflow-skinny>=2.17",
   "alembic>=1.13",
   "skops>=0.10",
+  "synapseclient>=4.4",
 ]
 
 [dependency-groups]

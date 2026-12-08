@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { ModuleSummary } from "@/components/module";
+import { useMe } from "@/lib/me";
 import { Bar, EngineBadge, Priority, Section } from "@/components/ui";
-import { api, type Json, type Measured, type Study } from "@/lib/api";
+import { api, type Json, type Measured, type ModuleFinding, type Study } from "@/lib/api";
 
 const ENGINE_NAMES: Record<string, string> = {
   medsiglip: "MedSigLIP", "rad-dino": "RAD-DINO", torchxrayvision: "TorchXRayVision",
@@ -28,6 +30,8 @@ export default function StudyView() {
   const [draft, setDraft] = useState<string | null>(null);
   const [reviewer, setReviewer] = useState("");
   const [saving, setSaving] = useState("");
+  const me = useMe();
+  const signer = me.email || reviewer;
 
   const load = useCallback(() => {
     api.study(id).then((s) => { setStudy(s); setErr(""); }).catch((e) => setErr(e.message));
@@ -50,12 +54,14 @@ export default function StudyView() {
   const a = study.analysis;
   const r = a?.result;
   const running = status === "queued" || status === "running";
+  const isCxr = !study.module || study.module === "chest_xray";
+  const tabs: Tab[] = isCxr ? ["summary", "panel", "findings", "report", "engines"] : ["summary", "report", "engines"];
   const text = draft ?? study.report?.text ?? "";
 
   async function save(state: "draft" | "reviewed") {
     setSaving("Saving…");
     try {
-      const s = await api.saveReport(study!.id, { text, status: state, reviewer });
+      const s = await api.saveReport(study!.id, { text, status: state, reviewer: signer });
       setStudy(s);
       setDraft(null);
       setSaving(state === "reviewed" ? "Marked reviewed" : "Draft saved");
@@ -78,7 +84,7 @@ export default function StudyView() {
             {study.label} <Priority triage={study.triage} status={study.status} />
           </h1>
           <p className="text-sm text-ink-3">
-            {study.id} · {study.source === "pacs" ? "Received from PACS" : "Uploaded"} ·{" "}
+            {study.id} · {({ chest_xray: "Chest X-ray", msk_xray: "Bone X-ray", head_ct: "Head CT", chest_ct: "Chest CT" } as Record<string, string>)[study.module || "chest_xray"]} · {study.source === "pacs" ? "Received from PACS" : "Uploaded"} ·{" "}
             {new Date(study.created_at).toLocaleString()}
           </p>
         </div>
@@ -99,7 +105,7 @@ export default function StudyView() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={`/api/studies/${study.id}/image`}
-                alt="Chest radiograph"
+                alt={isCxr ? "Chest radiograph" : "Study image"}
                 className="block max-h-[min(78vh,860px)] max-w-full select-none"
                 style={{ filter: `contrast(${contrast}%) brightness(${bright}%) invert(${invert ? 1 : 0})` }}
                 draggable={false}
@@ -154,7 +160,7 @@ export default function StudyView() {
         {/* Insight panel */}
         <div className="card flex min-h-[600px] flex-col">
           <div className="flex gap-1 border-b border-line p-2">
-            {(["summary", "panel", "findings", "report", "engines"] as Tab[]).map((t) => (
+            {tabs.map((t) => (
               <button
                 key={t}
                 onClick={() => setTab(t)}
@@ -173,7 +179,7 @@ export default function StudyView() {
             ) : a.status === "failed" ? (
               <div className="rounded-2xl bg-red-soft p-4 text-sm text-red">Analysis failed: {a.error}</div>
             ) : tab === "summary" ? (
-              <Summary study={study} />
+              isCxr ? <Summary study={study} /> : <ModuleSummary study={study} />
             ) : tab === "panel" ? (
               <ModelPanel study={study} reload={load} />
             ) : tab === "findings" ? (
@@ -196,14 +202,18 @@ export default function StudyView() {
                   placeholder="No draft report was produced."
                 />
                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <input
-                    value={reviewer}
-                    onChange={(e) => setReviewer(e.target.value)}
-                    placeholder="Reviewer name"
-                    className="min-w-0 flex-1 rounded-full border border-line bg-transparent px-4 py-2 text-sm outline-none focus:border-accent"
-                  />
+                  {me.email ? (
+                    <span className="min-w-0 flex-1 truncate px-1 text-sm text-ink-2">Signing as <span className="font-medium text-ink">{me.email}</span></span>
+                  ) : (
+                    <input
+                      value={reviewer}
+                      onChange={(e) => setReviewer(e.target.value)}
+                      placeholder="Reviewer name"
+                      className="min-w-0 flex-1 rounded-full border border-line bg-transparent px-4 py-2 text-sm outline-none focus:border-accent"
+                    />
+                  )}
                   <button className="btn btn-quiet" onClick={() => save("draft")}>Save draft</button>
-                  <button className="btn btn-primary" onClick={() => save("reviewed")} disabled={!reviewer.trim()}>Mark reviewed</button>
+                  <button className="btn btn-primary" onClick={() => save("reviewed")} disabled={!signer.trim()}>Mark reviewed</button>
                 </div>
                 <div className="mt-2 text-xs text-ink-3">
                   {saving || (study.report ? `Status: ${study.report.status}${study.report.reviewer ? ` by ${study.report.reviewer}` : ""}` : "")}
@@ -247,8 +257,22 @@ function Summary({ study }: { study: Study }) {
     positive: "bg-red-soft text-red", indeterminate: "bg-orange-soft text-orange",
     negative: "bg-green-soft text-green", unavailable: "bg-line text-ink-2",
   };
+  const sc = study.screening;
   return (
     <div>
+      {sc && (
+        <Section title="Step 1 · Screen" aside={sc.site || undefined}>
+          <Link href={`/screenings/${sc.id}`} className="block rounded-2xl bg-bg p-4 text-sm hover:bg-line">
+            <div className="font-semibold">{sc.person_ref || "Screened person"} · {sc.intake.age ?? "?"} {sc.intake.sex}</div>
+            <div className="mt-0.5 text-ink-2">{sc.result.reasons.join(" · ")}</div>
+            {sc.cough?.primary && typeof sc.cough.models[sc.cough.primary]?.score === "number" && (
+              <div className="mt-0.5 text-xs text-ink-3">
+                Cough score {sc.cough.models[sc.cough.primary].score!.toFixed(2)} ({sc.cough.counts_in_decision ? "validated" : "research only"})
+              </div>
+            )}
+          </Link>
+        </Section>
+      )}
       <Section title="Suggested priority" aside={`Engine ${r.engine_version} · ${r.mode} mode`}>
         <div className={`rounded-2xl p-4 ${r.triage.priority === "review first" ? "bg-red-soft" : r.triage.priority === "routine" ? "bg-green-soft" : "bg-orange-soft"}`}>
           <div className="text-[17px] font-semibold capitalize">{r.triage.priority}</div>
@@ -335,9 +359,12 @@ function Findings({ study }: { study: Study }) {
         <div className="rounded-2xl border border-line p-4 text-sm">
           <div>TB screening: <span className="font-semibold capitalize">{r.verified?.tb_screening?.result}</span>
             {r.verified?.tb_screening?.evidence_location?.length ? ` · evidence in ${r.verified.tb_screening.evidence_location.join(", ")}` : ""}</div>
-          <div className="mt-1 text-ink-3">Other findings: {r.verified?.other_findings}</div>
+          <div className="mt-1 text-ink-3">Other findings: {typeof r.verified?.other_findings === "string"
+            ? r.verified.other_findings
+            : (r.verified?.other_findings as { name: string }[] | undefined)?.map((f) => f.name).join(", ")}</div>
         </div>
       </Section>
+      {(r.findings?.length || 0) > 0 && <XraydarFindings findings={r.findings!} urgency={r.xraydar_urgency} />}
       {r.tb_shadow?.length > 0 && (
         <Section title="Shadow TB models" aside="logged for evaluation">
           {r.tb_shadow.map((t) => (
@@ -355,6 +382,31 @@ function Findings({ study }: { study: Study }) {
       </Section>
       <p className="mt-6 text-xs text-ink-3">These observations come from models without a validated test set for the finding. Shown for research only.</p>
     </div>
+  );
+}
+
+const URGENCY_TONE: Record<string, string> = { critical: "text-red", urgent: "text-orange", "non-urgent": "text-ink-2", normal: "text-ink-3" };
+
+function XraydarFindings({ findings, urgency }: { findings: ModuleFinding[]; urgency?: string }) {
+  const [all, setAll] = useState(false);
+  const flagged = findings.filter((f) => f.flag);
+  const gate = findings[0]?.validated ? "gate-cleared" : "research only";
+  const shown = all ? findings : flagged.length ? flagged : findings.slice(0, 5);
+  return (
+    <Section title="Findings · X-Raydar" aside={`${flagged.length} of ${findings.length} over threshold · ${gate}`}>
+      {urgency && (
+        <div className="mb-2 text-sm">Overall urgency: <span className={`font-semibold capitalize ${URGENCY_TONE[urgency] || ""}`}>{urgency}</span></div>
+      )}
+      {flagged.length === 0 && !all && <p className="mb-1 text-sm text-ink-3">No finding over the 0.50 threshold. Highest scores:</p>}
+      {shown.map((f) => (
+        <Bar key={f.name} name={`${f.name}${f.flag && f.urgency ? ` · ${f.urgency}` : ""}`} value={f.score} strong={f.flag}
+          note={`threshold ${f.threshold.toFixed(2)}`} />
+      ))}
+      <button className="mt-2 text-xs text-accent" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${findings.length}`}</button>
+      {!findings[0]?.validated && (
+        <p className="mt-2 text-xs text-ink-3">X-Raydar has not passed the CarePlix findings gate; findings can only raise priority. Academic, non-commercial licence.</p>
+      )}
+    </Section>
   );
 }
 

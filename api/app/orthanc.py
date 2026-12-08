@@ -26,6 +26,14 @@ class Orthanc:
         j = r.json()
         return {"version": j.get("Version"), "name": j.get("Name")}
 
+    def store_zip(self, data: bytes) -> list[dict]:
+        """Store every DICOM instance in a zip with one request (Orthanc >= 1.8.2 unpacks it server side)."""
+        r = self.client.post(f"{self.base}/instances", content=data, headers={"Content-Type": "application/zip"},
+                             timeout=600)
+        r.raise_for_status()
+        out = r.json()
+        return out if isinstance(out, list) else [out]
+
     def store(self, dicom: bytes) -> dict:
         """Store one instance. Returns {'ID','ParentStudy','ParentSeries',...}."""
         r = self.client.post(f"{self.base}/instances", content=dicom,
@@ -49,6 +57,19 @@ class Orthanc:
             if series["Instances"]:
                 return series["Instances"][0], tags.get("Modality", "")
         raise LookupError("Study has no image instances")
+
+    def series(self, orthanc_study_id: str) -> list[dict]:
+        """Original series of a study (our AI series excluded), largest first."""
+        r = self.client.get(f"{self.base}/studies/{orthanc_study_id}/series", params={"expand": "true"})
+        r.raise_for_status()
+        out = [s for s in r.json() if not s["MainDicomTags"].get("SeriesDescription", "").startswith("RadAI")]
+        return sorted(out, key=lambda s: len(s["Instances"]), reverse=True)
+
+    def series_archive(self, series_id: str) -> bytes:
+        """Zip of every DICOM file in a series (what the CT service reads)."""
+        r = self.client.get(f"{self.base}/series/{series_id}/archive", timeout=600)
+        r.raise_for_status()
+        return r.content
 
     def instance_file(self, instance_id: str) -> bytes:
         r = self.client.get(f"{self.base}/instances/{instance_id}/file")

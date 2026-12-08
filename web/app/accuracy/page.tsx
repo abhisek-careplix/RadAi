@@ -48,6 +48,77 @@ function Roc({ engines }: { engines: [string, Eng][] }) {
   );
 }
 
+type Bench = {
+  module: string; title: string; benchmark: string;
+  dataset: { name: string; n: number; positives?: number; note?: string };
+  headline: { metric: string; careplix?: string; value?: number; comparator_value?: number };
+  comparator?: { name: string; published?: string };
+  display: { columns: string[]; rows: string[][]; footnote?: string };
+  caveats?: string[];
+};
+const MODULE_ORDER = ["chest_xray", "head_ct", "chest_ct", "msk_xray"];
+
+function Modules({ benchmarks }: { benchmarks: Record<string, Bench> }) {
+  const list = Object.values(benchmarks).sort((a, b) => MODULE_ORDER.indexOf(a.module) - MODULE_ORDER.indexOf(b.module));
+  return (
+    <>
+      <h2 className="mt-10 text-2xl font-semibold tracking-tight">Modules beyond TB · against Qure.ai where published</h2>
+      <p className="mt-1 max-w-3xl text-sm text-ink-2">
+        Each module scored on a public benchmark the models were not trained on. Qure.ai figures are as they published
+        them; where Qure published none, we say so. Research testing only.
+      </p>
+      <div className="mt-4 space-y-5">
+        {list.map((b) => (
+          <div key={b.benchmark} className="card overflow-x-auto p-6">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="font-semibold">{b.title}</h3>
+              <span className="text-xs text-ink-3">{b.dataset.name} · n={b.dataset.n}{b.dataset.positives != null ? ` · ${b.dataset.positives} positive` : ""}</span>
+            </div>
+            {b.headline?.value != null && (
+              <div className="mt-3 flex flex-wrap gap-6">
+                <div>
+                  <div className="text-xs text-ink-3">CarePlix · {b.headline.metric}</div>
+                  <div className="text-[28px] font-semibold tabular-nums tracking-tight">{b.headline.value.toFixed(3)}</div>
+                </div>
+                {b.headline.comparator_value != null && (
+                  <div>
+                    <div className="text-xs text-ink-3">{b.comparator?.name} · published</div>
+                    <div className="text-[28px] font-semibold tabular-nums tracking-tight text-ink-2">{b.headline.comparator_value.toFixed(3)}</div>
+                  </div>
+                )}
+              </div>
+            )}
+            <table className="mt-4 w-full text-sm">
+              <thead>
+                <tr className="text-left text-xs text-ink-3">
+                  {b.display.columns.map((c) => <th key={c} className="py-2 pr-3 font-medium">{c}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {b.display.rows.map((row, i) => (
+                  <tr key={i} className="border-t border-line">
+                    {row.map((cell, j) => <td key={j} className={`py-2 pr-3 ${j ? "tabular-nums" : ""}`}>{cell}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {b.display.footnote && <p className="mt-3 text-xs text-ink-3">{b.display.footnote}</p>}
+            {b.comparator?.published && !b.headline?.comparator_value && (
+              <p className="mt-1 text-xs text-ink-3">{b.comparator.name}: {b.comparator.published}</p>
+            )}
+            {(b.caveats?.length || 0) > 0 && (
+              <details className="mt-2 text-xs text-ink-3">
+                <summary className="cursor-pointer">Caveats ({b.caveats!.length})</summary>
+                <ul className="mt-1 list-disc space-y-1 pl-4">{b.caveats!.map((c) => <li key={c}>{c}</li>)}</ul>
+              </details>
+            )}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
 export default function Accuracy() {
   const [d, setD] = useState<Json | null>(null);
   const [err, setErr] = useState("");
@@ -57,7 +128,9 @@ export default function Accuracy() {
 
   if (err) return <div className="rounded-2xl bg-orange-soft p-4 text-orange">{err}</div>;
   if (!d) return <div className="p-10 text-center text-ink-3">Loading…</div>;
-  const engines = Object.entries(d.engines as Record<string, Eng>).filter(([k]) => k !== "pipeline_rule");
+  // module benchmarks carry a `benchmark` key and are shown in their own section, not in the TB table
+  const engines = Object.entries(d.engines as Record<string, Eng & { benchmark?: string }>)
+    .filter(([k, e]) => k !== "pipeline_rule" && !e.benchmark);
   const rule = d.engines.pipeline_rule as Eng | undefined;
   const heads = engines.filter(([k]) => k.startsWith("tb_head_"));
   const ci = (c?: [number, number]) => (c ? `${pct(c[0])}–${pct(c[1])}` : "");
@@ -130,6 +203,8 @@ export default function Accuracy() {
           </p>
         </div>
       </div>
+
+      {d.benchmarks && Object.keys(d.benchmarks).length > 0 && <Modules benchmarks={d.benchmarks} />}
 
       <h2 className="mt-10 text-2xl font-semibold tracking-tight">TB head candidates · both operating points</h2>
       <p className="mt-1 max-w-3xl text-sm text-ink-2">

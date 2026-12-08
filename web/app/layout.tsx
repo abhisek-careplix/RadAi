@@ -1,17 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { UserBadge } from "@/components/user";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "CarePlix RadAI",
-  description: "Chest X-ray AI triage workspace (research prototype, not for clinical use)",
+  description: "TB screening: phone screen, chest X-ray triage and clinician review (research prototype, not for clinical use)",
 };
 
 function Nav() {
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-[color-mix(in_srgb,var(--bg)_72%,transparent)] backdrop-blur-xl backdrop-saturate-150">
-      <nav className="mx-auto flex h-12 max-w-[1400px] items-center gap-7 px-5 text-[13px]">
-        <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
+      <nav className="mx-auto flex h-12 max-w-[1400px] items-center gap-5 overflow-x-auto whitespace-nowrap px-5 text-[13px] sm:gap-7">
+        <Link href="/" className="flex shrink-0 items-center gap-2 font-semibold tracking-tight">
           <span className="grid h-6 w-6 place-items-center rounded-[7px] bg-gradient-to-b from-[#2aa7ff] to-[#0062d1] text-white">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
               <path d="M3 12h4l2.5-6 4 12 2.5-6H21" />
@@ -19,10 +20,13 @@ function Nav() {
           </span>
           CarePlix <span className="font-normal text-ink-2">RadAI</span>
         </Link>
+        <Link href="/screen" className="text-ink-2 hover:text-ink">Screen</Link>
+        <Link href="/screenings" className="text-ink-2 hover:text-ink">Screenings</Link>
         <Link href="/" className="text-ink-2 hover:text-ink">Worklist</Link>
+        <Link href="/track" className="text-ink-2 hover:text-ink">Track</Link>
         <Link href="/engines" className="text-ink-2 hover:text-ink">Model registry</Link>
         <Link href="/accuracy" className="text-ink-2 hover:text-ink">Accuracy</Link>
-        <span className="ml-auto hidden text-ink-3 sm:inline">Research prototype · Not for clinical use</span>
+        <UserBadge />
       </nav>
     </header>
   );

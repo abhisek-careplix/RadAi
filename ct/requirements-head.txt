@@ -1,0 +1,25 @@
+# CarePlix head CT module (ct/app/head.py) and its CQ500 benchmark (ct/eval/eval_cq500.py).
+# CPU only, Python 3.11/3.12, on top of the base deps in ct/pyproject.toml. Tested on Debian 12 / Python 3.11:
+#   uv pip install --index-strategy unsafe-best-match \
+#       --extra-index-url https://download.pytorch.org/whl/cpu -r ct/requirements-head.txt
+torch==2.6.0
+torchvision==0.21.0
+# timm 1.0.22: TotalSegmentator's dynamic-network-architectures needs timm<1.0.23; the MaxViT ICH weights load
+# strictly and match the model repo's own inference.py on it.
+timm==1.0.22
+einops==0.8.2
+opencv-python-headless==4.13.0.92
+safetensors==0.7.0
+huggingface_hub>=0.30,<3
+# Network classes for ianpan/ct-head-hemorrhage-detection (MIT), source revision named in its model card.
+skp @ git+https://github.com/i-pan/ct-head-hemorrhage-detection.git@914c57ddd5d6603acfd87e186560e48254486655
+# Bleed volume (task cerebral_bleed). Weights download on first use into $TOTALSEG_HOME_DIR; bake them into the
+# image from gs://careplix-labs-radai-models/plain/totalsegmentator-cerebral_bleed/v2.18.0/ (copy to $TOTALSEG_HOME_DIR).
+TotalSegmentator==2.18.0
+nnunetv2==2.8.1
+numpy>=1.26,<2.5
+pydicom>=3.0
+SimpleITK>=2.4
+nibabel>=5.2
+# eval only
+scikit-learn>=1.5

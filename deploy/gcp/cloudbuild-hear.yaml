@@ -1,0 +1,24 @@
+# One-off: Google HeAR (PyTorch) as a PLAIN model folder -> gs://<bucket>/plain/hear-pytorch/ (~1.2 GB).
+# Gated (HAI-DEF terms): the account behind Secret Manager secret hf-token must have accepted them for
+# google/hear-pytorch. The API and the training job load it by path (HEAR_ID=/models/plain/hear-pytorch).
+steps:
+  - name: python:3.12-slim
+    entrypoint: bash
+    secretEnv: [HF_TOKEN]
+    args:
+      - -c
+      - |
+        set -e
+        pip -q install "huggingface_hub[hf_xet]>=0.30"
+        hf download google/hear-pytorch --local-dir /workspace/plain/hear-pytorch
+        rm -rf /workspace/plain/*/.cache
+        ls -la /workspace/plain/*
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    args: ["gcloud", "storage", "rsync", "-r", "/workspace/plain", "gs://${_BUCKET}/plain"]
+availableSecrets:
+  secretManager:
+    - versionName: projects/$PROJECT_ID/secrets/hf-token/versions/latest
+      env: HF_TOKEN
+options:
+  diskSizeGb: 20
+timeout: 1800s
