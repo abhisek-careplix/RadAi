@@ -80,7 +80,7 @@ Track follow-up from published rules. Licences are recorded but do not block res
 | Head CT bleed (qER) | ianpan/ct-head-hemorrhage-detection (MIT); TotalSegmentator bleed volume (optional) | CQ500, 488 scans, 3-reader majority | AUC **0.982** (0.973–0.990); held-out sens/spec **97.8% / 82.0%** | AUC 0.942 (0.919–0.965); 94.6% / 71.0% | **Passes** performance gate |
 | Chest X-ray findings (qXR) | X-Raydar (37 findings), TorchXRayVision | NIH CXR14 official test split, 6,000-image stratified subset | X-Raydar mean AUC 0.791 over 14 findings (external to it) | no CXR14 result published | Research only (gate 0.85) |
 | Chest CT nodules (qCT Lung) | MONAI lung nodule RetinaNet; also Sybil 1–6 y cancer risk, AI-CAC coronary calcium, LAA-950 emphysema | LUNA16 subset0, 89 scans / 112 nodules (held out from MONAI's training) | CPM **0.920** (0.870–0.966); sensitivity **92.9%** at 1 false positive per scan, 97.3% at 4; diameter error 0.45 mm | no LUNA16 or lesion-level result published (FDA K261517: scan-level AUROC 0.912 on its own 670 screening scans) | **Passes** performance gate |
-| Bone X-ray fractures (qMSK) | CarePlix fracture head on RAD-DINO; YOLOv8 boxes (paediatric wrist model) | FracAtlas held-out split, 817 images / 143 fractures | AUC 0.886 (0.852–0.916); 93% sensitivity at 51% specificity | no peer-reviewed or FDA figures; NICE HTG739 (2025): research only | Research only (specificity below 75%) |
+| Bone X-ray fractures (qMSK) | CarePlix fracture head on MedSigLIP (served); RAD-DINO and combined heads compared; YOLOv8 boxes (paediatric wrist model) | FracAtlas held-out split, 817 images / 143 fractures | AUC **0.927** (0.899–0.951); 91.6% sensitivity at 72.4% specificity (95.8% / 59.4% at the high-sensitivity point) | no peer-reviewed or FDA figures; NICE HTG739 (2025): research only | Research only (specificity below 75%) |
 
 Head CT operating point: thresholds set on one third of CQ500 at ≥95% sensitivity and scored on the other two
 thirds (Qure chose theirs on all of CQ500). Intraventricular sensitivity is 78% (thresholds from 10 development
@@ -88,8 +88,8 @@ cases). Not yet covered: skull fracture, midline shift and mass effect (qER dete
 about 25 minutes cold per scan (lung mask, nodules, the Sybil ensemble and AI-CAC); AI-CAC now scores only the
 heart's slices (same Agatston, about half the time). CT results arrive asynchronously, and the CT service streams a
 keep-alive while it works so long requests are not dropped. Large studies upload in parts (Cloud Run caps a request
-at 32 MB) and the CT service pulls the series from the PACS itself. The fracture head is a linear probe on frozen RAD-DINO features; fine-tuning on fracture data
-(GPU) is the next step to reach the specificity gate. Details, per-finding
+at 32 MB) and the CT service pulls the series from the PACS itself. The fracture head is a linear probe on frozen MedSigLIP features (RAD-DINO: AUC 0.886; both combined:
+0.928); fine-tuning on fracture data (GPU) is the next step to reach the specificity gate. Details, per-finding
 tables and caveats: the app's **Accuracy** page and `ct/eval/benchmarks/`, `training/eval/benchmarks/`.
 
 ## Licences (checked 2026-12-08 from primary sources; awaiting CarePlix legal sign-off)

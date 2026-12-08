@@ -32,7 +32,7 @@ redistribution.
 | Cough head on HeAR (cough only; cough + clinical) | Trained by CarePlix: TB likelihood from five solicited coughs | not trained yet | Testing only (CODA data terms) | `artifacts/cough_head_hear*.joblib` (after training) | – |
 
 | X-Raydar CV | Pre-trained (Warwick, Lancet Digit Health 2024): 37 chest X-ray findings + urgency | dnamodel/xraydar-cv | Academic, non-commercial only (Warwick Ventures licence for products) | `plain/xraydar-cv/` | – |
-| Fracture head on RAD-DINO / MedSigLIP | Trained by CarePlix on FracAtlas (CC BY 4.0): image-level fracture score | fracture-head-<variant>-<date> | Testing only (backbone terms) | `artifacts/fracture_head_*.joblib` | – |
+| Fracture head on MedSigLIP (served), RAD-DINO, both | Trained by CarePlix on FracAtlas (CC BY 4.0): image-level fracture score | fracture-head-<variant>-20261208 | MedSigLIP: HAI-DEF terms; RAD-DINO: research only | `artifacts/fracture_head_*.joblib` | – |
 | YOLOv8s bone fracture | Pre-trained (Ju & Cai 2023, GRAZPEDWRI-DX): boxes only | release Trained_model | MIT weights; ultralytics runtime AGPL-3.0 | `plain/fracture-yolov8/best.pt` | – |
 | CT head haemorrhage detector | Pre-trained (Ian Pan, RSNA ICH 2019): any ICH + 5 subtypes | rev 21d5a897 | MIT (RSNA training data terms unclear) | `plain/ct-head-hemorrhage-detection/` | – |
 | TotalSegmentator cerebral_bleed / total-fast | Pre-trained: bleed volume; lung lobes for emphysema and nodule location | 2.18.0 | Apache-2.0 | `plain/totalsegmentator-*/` | – |
@@ -49,7 +49,7 @@ Paths are relative to `gs://careplix-labs-radai-models/`.
 | Head CT bleed | CQ500 (488 scans) | AUC 0.982 (0.973–0.990); held-out sens 97.8%, spec 82.0% (≥95% dev-sensitivity point) | qER AUC 0.942; 94.6% / 71.0% | ich_detect: passes performance gate |
 | Chest X-ray findings | NIH CXR14, 6,000 test images | X-Raydar mean AUC 0.791 (14 findings; best on atelectasis, mass, pneumonia, pneumothorax, pleural thickening); TorchXRayVision ResNet-50 0.818 but trained on NIH (optimistic) | none on CXR14 | findings: research only (0.85) |
 | Chest CT nodules | LUNA16 subset0 (89 scans, 112 nodules) | CPM 0.920 (0.870–0.966); sensitivity 92.9% at 1 FP/scan, 97.3% at 4; <6 mm nodules 85%; diameter MAE 0.45 mm | qCT Lung: no LUNA16 result (FDA K261517 scan-level AUROC 0.912 on its own set) | nodule_detect: passes performance gate |
-| Bone X-ray fractures | FracAtlas held-out split (817 images, 143 fractured) | RAD-DINO head AUC 0.886 (0.852–0.916): 93.0% / 51.0% (standard), 96.5% / 34.4% (high-sensitivity); YOLOv8 (paediatric wrist) AUC 0.613 | qMSK: none published | fracture_detect: research only |
+| Bone X-ray fractures | FracAtlas held-out split (817 images, 143 fractured) | MedSigLIP head (served) AUC 0.927 (0.899–0.951): 91.6% / 72.4% (standard), 95.8% / 59.4% (high-sensitivity); combined head 0.928; RAD-DINO head 0.886; YOLOv8 (paediatric wrist) 0.613 | qMSK: none published | fracture_detect: research only (specificity 59.4% < 75%) |
 
 ## Held-out accuracy (160 images, 79 TB; NIH Shenzhen + Montgomery)
 

@@ -2400,6 +2400,52 @@
      "external_sensitivity_at_1fp": 0.9286
     }
    }
+  },
+  "fracture_head_medsiglip": {
+   "label": "CarePlix fracture head \u00b7 google/medsiglip-448",
+   "benchmark": "fracatlas",
+   "n": 817,
+   "positives": 143,
+   "auc": 0.9271,
+   "auc_ci": [
+    0.8987,
+    0.9514
+   ],
+   "gate_metrics": {
+    "standard": {
+     "test_auc": 0.9271,
+     "test_sensitivity": 0.9161,
+     "test_specificity": 0.724
+    },
+    "high_sensitivity": {
+     "test_auc": 0.9271,
+     "test_sensitivity": 0.958,
+     "test_specificity": 0.5935
+    }
+   }
+  },
+  "fracture_head_concat": {
+   "label": "CarePlix fracture head \u00b7 microsoft/rad-dino + google/medsiglip-448",
+   "benchmark": "fracatlas",
+   "n": 817,
+   "positives": 143,
+   "auc": 0.9276,
+   "auc_ci": [
+    0.8983,
+    0.9518
+   ],
+   "gate_metrics": {
+    "standard": {
+     "test_auc": 0.9276,
+     "test_sensitivity": 0.9231,
+     "test_specificity": 0.7047
+    },
+    "high_sensitivity": {
+     "test_auc": 0.9276,
+     "test_sensitivity": 0.972,
+     "test_specificity": 0.5341
+    }
+   }
   }
  },
  "generated_at": "2026-12-07T22:56:24+00:00",
@@ -3428,8 +3474,8 @@
    },
    "headline": {
     "metric": "AUC, held-out test",
-    "careplix": "fracture_head_raddino",
-    "value": 0.8856
+    "careplix": "fracture_head_medsiglip",
+    "value": 0.9271
    },
    "table": [
     {
@@ -3553,6 +3599,246 @@
      }
     },
     {
+     "engine": "fracture_head_medsiglip",
+     "title": "CarePlix fracture head (logistic probe on frozen embeddings)",
+     "auc": 0.9271,
+     "auc_ci": [
+      0.8987,
+      0.9514
+     ],
+     "n": 817,
+     "positives": 143,
+     "standard": {
+      "threshold": 0.2501,
+      "sensitivity": 0.9161,
+      "sensitivity_ci": [
+       0.8591,
+       0.9513
+      ],
+      "specificity": 0.724,
+      "specificity_ci": [
+       0.6891,
+       0.7564
+      ],
+      "ppv": 0.4132,
+      "npv": 0.976,
+      "tp": 131,
+      "fn": 12,
+      "tn": 488,
+      "fp": 186
+     },
+     "high_sensitivity": {
+      "threshold": 0.1428,
+      "sensitivity": 0.958,
+      "sensitivity_ci": [
+       0.9115,
+       0.9806
+      ],
+      "specificity": 0.5935,
+      "specificity_ci": [
+       0.556,
+       0.6299
+      ],
+      "ppv": 0.3333,
+      "npv": 0.9852,
+      "tp": 137,
+      "fn": 6,
+      "tn": 400,
+      "fp": 274
+     },
+     "by_body_part": {
+      "hand": {
+       "n": 256,
+       "positives": 76,
+       "auc": 0.8853,
+       "auc_ci": [
+        0.8369,
+        0.9283
+       ],
+       "sensitivity": 0.9605,
+       "sensitivity_ci": [
+        0.8903,
+        0.9865
+       ],
+       "specificity": 0.4333,
+       "specificity_ci": [
+        0.3631,
+        0.5064
+       ]
+      },
+      "hip": {
+       "n": 36,
+       "positives": 2,
+       "auc": null,
+       "reason": "fewer than 5 fractured or non-fractured images"
+      },
+      "leg": {
+       "n": 425,
+       "positives": 42,
+       "auc": 0.9307,
+       "auc_ci": [
+        0.8771,
+        0.9744
+       ],
+       "sensitivity": 0.8333,
+       "sensitivity_ci": [
+        0.694,
+        0.9168
+       ],
+       "specificity": 0.8433,
+       "specificity_ci": [
+        0.8036,
+        0.8763
+       ]
+      },
+      "mixed": {
+       "n": 80,
+       "positives": 21,
+       "auc": 0.883,
+       "auc_ci": [
+        0.7789,
+        0.9629
+       ],
+       "sensitivity": 0.9048,
+       "sensitivity_ci": [
+        0.7109,
+        0.9735
+       ],
+       "specificity": 0.6102,
+       "specificity_ci": [
+        0.4827,
+        0.7242
+       ]
+      },
+      "shoulder": {
+       "n": 20,
+       "positives": 2,
+       "auc": null,
+       "reason": "fewer than 5 fractured or non-fractured images"
+      }
+     }
+    },
+    {
+     "engine": "fracture_head_concat",
+     "title": "CarePlix fracture head (logistic probe on frozen embeddings)",
+     "auc": 0.9276,
+     "auc_ci": [
+      0.8983,
+      0.9518
+     ],
+     "n": 817,
+     "positives": 143,
+     "standard": {
+      "threshold": 0.2672,
+      "sensitivity": 0.9231,
+      "sensitivity_ci": [
+       0.8675,
+       0.9565
+      ],
+      "specificity": 0.7047,
+      "specificity_ci": [
+       0.6692,
+       0.7379
+      ],
+      "ppv": 0.3988,
+      "npv": 0.9774,
+      "tp": 132,
+      "fn": 11,
+      "tn": 475,
+      "fp": 199
+     },
+     "high_sensitivity": {
+      "threshold": 0.1702,
+      "sensitivity": 0.972,
+      "sensitivity_ci": [
+       0.9303,
+       0.9891
+      ],
+      "specificity": 0.5341,
+      "specificity_ci": [
+       0.4964,
+       0.5715
+      ],
+      "ppv": 0.3068,
+      "npv": 0.989,
+      "tp": 139,
+      "fn": 4,
+      "tn": 360,
+      "fp": 314
+     },
+     "by_body_part": {
+      "hand": {
+       "n": 256,
+       "positives": 76,
+       "auc": 0.8695,
+       "auc_ci": [
+        0.8186,
+        0.9145
+       ],
+       "sensitivity": 0.9605,
+       "sensitivity_ci": [
+        0.8903,
+        0.9865
+       ],
+       "specificity": 0.3111,
+       "specificity_ci": [
+        0.248,
+        0.3821
+       ]
+      },
+      "hip": {
+       "n": 36,
+       "positives": 2,
+       "auc": null,
+       "reason": "fewer than 5 fractured or non-fractured images"
+      },
+      "leg": {
+       "n": 425,
+       "positives": 42,
+       "auc": 0.9406,
+       "auc_ci": [
+        0.8892,
+        0.9824
+       ],
+       "sensitivity": 0.8571,
+       "sensitivity_ci": [
+        0.7216,
+        0.9328
+       ],
+       "specificity": 0.8799,
+       "specificity_ci": [
+        0.8435,
+        0.9087
+       ]
+      },
+      "mixed": {
+       "n": 80,
+       "positives": 21,
+       "auc": 0.887,
+       "auc_ci": [
+        0.7837,
+        0.9701
+       ],
+       "sensitivity": 0.9048,
+       "sensitivity_ci": [
+        0.7109,
+        0.9735
+       ],
+       "specificity": 0.5424,
+       "specificity_ci": [
+        0.4166,
+        0.663
+       ]
+      },
+      "shoulder": {
+       "n": 20,
+       "positives": 2,
+       "auc": null,
+       "reason": "fewer than 5 fractured or non-fractured images"
+      }
+     }
+    },
+    {
      "engine": "fracture_yolo",
      "title": "external open detector (not trained on FracAtlas)",
      "auc": 0.6129,
@@ -3638,15 +3924,31 @@
     }
    ],
    "comparison": {
-    "best_head": "fracture_head_raddino",
+    "best_head": "fracture_head_concat",
     "vs": "fracture_yolo",
     "n": 817,
-    "auc_difference": 0.2727,
+    "auc_difference": 0.3148,
     "ci": [
-     0.2149,
-     0.33
+     0.2619,
+     0.3686
     ],
-    "bootstrap_p_two_sided": 0.0
+    "bootstrap_p_two_sided": 0.0,
+    "concat_minus_raddino": {
+     "auc_difference": 0.0421,
+     "ci": [
+      0.0229,
+      0.0621
+     ],
+     "bootstrap_p_two_sided": 0.0
+    },
+    "concat_minus_medsiglip": {
+     "auc_difference": 0.0005,
+     "ci": [
+      -0.0059,
+      0.008
+     ],
+     "bootstrap_p_two_sided": 0.921
+    }
    },
    "comparator": {
     "name": "Qure.ai qMSK",
@@ -3682,6 +3984,24 @@
        0.9197
       ]
      },
+     "fracture_head_medsiglip": {
+      "n": 737,
+      "positives": 130,
+      "auc": 0.9311,
+      "auc_ci": [
+       0.9041,
+       0.9553
+      ]
+     },
+     "fracture_head_concat": {
+      "n": 737,
+      "positives": 130,
+      "auc": 0.9328,
+      "auc_ci": [
+       0.9065,
+       0.9576
+      ]
+     },
      "fracture_yolo": {
       "n": 737,
       "positives": 130,
@@ -3695,11 +4015,11 @@
    },
    "api_end_to_end": {
     "what": "api/app/models/fracture.py run(): best head incl. backbone embedding(s) + YOLO boxes",
-    "n": 20,
-    "variant_used": "raddino",
-    "median_total_s": 0.7022,
-    "median_head_ms_incl_embedding": 638.0,
-    "median_yolo_ms": 66.0,
+    "n": 30,
+    "variant_used": "concat",
+    "median_total_s": 1.5382,
+    "median_head_ms_incl_embedding": 1499.5,
+    "median_yolo_ms": 38.0,
     "max_abs_score_difference_vs_benchmark": 0.0,
     "errors": [],
     "hardware": "GCP VM CPU only, 8 torch threads, shared with other jobs"
@@ -3723,10 +4043,22 @@
     ],
     "rows": [
      [
-      "\u2605 head raddino",
+      "head raddino",
       "0.886 (0.852\u20130.916)",
       "93.0% / 51.0%",
       "96.5% / 34.4%"
+     ],
+     [
+      "\u2605 head medsiglip",
+      "0.927 (0.899\u20130.951)",
+      "91.6% / 72.4%",
+      "95.8% / 59.4%"
+     ],
+     [
+      "head concat",
+      "0.928 (0.898\u20130.952)",
+      "92.3% / 70.5%",
+      "97.2% / 53.4%"
      ],
      [
       "yolo",
@@ -3922,5 +4254,5 @@
    "source_file": "ct/eval/benchmarks/luna16.json"
   }
  },
- "benchmarks_merged_at": "2026-12-08T07:37:53+00:00"
+ "benchmarks_merged_at": "2026-12-08T09:04:21+00:00"
 }

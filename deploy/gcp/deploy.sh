@@ -180,10 +180,10 @@ deploy() {
   local ctenv=""; local cturl; cturl=$(g run services describe radai-ct --region "$REGION" --format='value(status.url)' 2>/dev/null || true)
   [ -n "$cturl" ] && ctenv="@CT_URL=$cturl@CT_AUTH=google@CT_SOURCE=pacs@CT_TIMEOUT_S=3500"
   g run deploy radai-api --image "$AR/api:latest" $common --service-account "$(sa api)" \
-    --no-allow-unauthenticated --cpu 8 --memory 16Gi --no-cpu-throttling --cpu-boost --concurrency 8 --timeout 900 \
+    --no-allow-unauthenticated --cpu 8 --memory 16Gi --no-cpu-throttling --cpu-boost --concurrency 8 --timeout 3600 \
     --add-cloudsql-instances "$CONN" \
     --add-volume "name=models,type=cloud-storage,bucket=$BUCKET,readonly=true" --add-volume-mount "volume=models,mount-path=/models" \
-    --set-env-vars "^@^RADAI_MODELS=medsiglip,raddino,xrv,xraydar,tb,medgemma,gemini,hear@HEAR_ID=/models/plain/hear-pytorch@XRAYDAR_ID=/models/plain/xraydar-cv@FRACTURE_YOLO=/models/plain/fracture-yolov8/best.pt@YOLO_CONFIG_DIR=/tmp/ultralytics@ENGINE_MODE=research@ORTHANC_URL=$ORTHANC@ORTHANC_AUTH=google@ORTHANC_PUBLIC_URL=$WEB/orthanc@MEDGEMMA_URL=$MGURL/v1@MEDGEMMA_AUTH=google@MEDGEMMA_MODEL=$MG_DRAFT@MEDGEMMA_READERS=$MG_READERS@MEDGEMMA_TIMEOUT_S=600@GOOGLE_GENAI_USE_VERTEXAI=true@GOOGLE_CLOUD_PROJECT=$PROJECT@GOOGLE_CLOUD_LOCATION=$REGION@GEMINI_MODEL=$GEMINI_MODEL@GEMINI_LOCATION=us@MEDSIGLIP_ID=/models/plain/medsiglip-448@RADDINO_ID=/models/plain/rad-dino@HF_HUB_OFFLINE=1@DB_POOL_SIZE=2@ARTIFACTS_DIR=/models/artifacts@ACCURACY_PATH=/models/artifacts/accuracy.json@CORS_ORIGINS=$WEB$ctenv" \
+    --set-env-vars "^@^RADAI_MODELS=medsiglip,raddino,xrv,xraydar,tb,medgemma,gemini,hear@HEAR_ID=/models/plain/hear-pytorch@XRAYDAR_ID=/models/plain/xraydar-cv@FRACTURE_YOLO=/models/plain/fracture-yolov8/best.pt@FRACTURE_HEAD=medsiglip@YOLO_CONFIG_DIR=/tmp/ultralytics@ENGINE_MODE=research@ORTHANC_URL=$ORTHANC@ORTHANC_AUTH=google@ORTHANC_PUBLIC_URL=$WEB/orthanc@MEDGEMMA_URL=$MGURL/v1@MEDGEMMA_AUTH=google@MEDGEMMA_MODEL=$MG_DRAFT@MEDGEMMA_READERS=$MG_READERS@MEDGEMMA_TIMEOUT_S=600@GOOGLE_GENAI_USE_VERTEXAI=true@GOOGLE_CLOUD_PROJECT=$PROJECT@GOOGLE_CLOUD_LOCATION=$REGION@GEMINI_MODEL=$GEMINI_MODEL@GEMINI_LOCATION=us@MEDSIGLIP_ID=/models/plain/medsiglip-448@RADDINO_ID=/models/plain/rad-dino@HF_HUB_OFFLINE=1@DB_POOL_SIZE=2@ARTIFACTS_DIR=/models/artifacts@ACCURACY_PATH=/models/artifacts/accuracy.json@CORS_ORIGINS=$WEB@SELF_URL=$API@SELF_AUTH=google$ctenv" \
     --set-secrets "DATABASE_URL=radai-database-url:latest,ORTHANC_PASSWORD=radai-orthanc-password:latest,WEBHOOK_TOKEN=radai-webhook-token:latest"
 
   log "radai-web (IAP: Google sign-in for $IAP_MEMBERS)"
@@ -195,6 +195,7 @@ deploy() {
   log "Service-to-service IAM"
   inv() { g run services add-iam-policy-binding "$1" --region "$REGION" --member "$2" --role roles/run.invoker >/dev/null; }
   inv radai-api "serviceAccount:$(sa web)"
+  inv radai-api "serviceAccount:$(sa api)"   # analyses run inside a request the API sends to itself
   inv radai-api "serviceAccount:$(sa orthanc)"
   inv radai-orthanc "serviceAccount:$(sa api)"
   inv radai-orthanc "serviceAccount:$(sa web)"

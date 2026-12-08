@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hmac
 import io
+import threading
 import traceback
 from concurrent.futures import ThreadPoolExecutor
 
@@ -342,8 +343,55 @@ def queue_analysis(session: Session, st: Study) -> Analysis:
     return a
 
 
+RUN_LOCK = threading.Lock()  # one analysis at a time on an instance, as the single worker thread did
+
+
 def submit(analysis_id: str) -> None:
-    WORKERS.submit(run_analysis_safe, analysis_id)
+    if s.self_url:
+        threading.Thread(target=_self_invoke, args=(analysis_id,), daemon=True,
+                         name=f"radai-invoke-{analysis_id}").start()
+    else:
+        WORKERS.submit(run_analysis_safe, analysis_id)
+
+
+def _self_invoke(analysis_id: str) -> None:
+    """Ask this service, through its own URL, to run the analysis inside that request (see Settings.self_url)."""
+    import logging
+
+    import httpx
+
+    headers = {}
+    if s.self_auth == "google":
+        from .gcp import audience, id_token
+
+        headers["Authorization"] = f"Bearer {id_token(audience(s.self_url))}"
+    try:
+        r = httpx.post(f"{s.self_url.rstrip('/')}/api/internal/analyses/{analysis_id}/run", headers=headers,
+                       timeout=httpx.Timeout(3600, connect=20))
+        r.raise_for_status()
+    except (httpx.ConnectError, httpx.HTTPStatusError):  # never reached the handler: run it here instead
+        logging.getLogger("radai").exception("self-invoke failed for %s; running in this process", analysis_id)
+        WORKERS.submit(_run_if_queued, analysis_id)
+    except Exception:  # noqa: BLE001 - e.g. a read timeout: the handler is (or was) running it; don't run twice
+        logging.getLogger("radai").exception("self-invoke for %s ended without a response", analysis_id)
+
+
+def _run_if_queued(analysis_id: str) -> str:
+    with RUN_LOCK:
+        with SessionLocal() as session:
+            a = session.get(Analysis, analysis_id)
+            if a is None or a.status != "queued":
+                return a.status if a else "missing"
+        run_analysis_safe(analysis_id)
+        with SessionLocal() as session:
+            return session.get(Analysis, analysis_id).status
+
+
+@app.post("/api/internal/analyses/{analysis_id}/run")
+def run_analysis_request(analysis_id: str) -> dict:
+    """Runs one queued analysis inside this request (up to the service's request timeout), so Cloud Run keeps the
+    instance busy for as long as a 25-minute chest CT takes. A second call for the same analysis does nothing."""
+    return {"analysis_id": analysis_id, "status": _run_if_queued(analysis_id)}
 
 
 def run_analysis_safe(analysis_id: str) -> None:

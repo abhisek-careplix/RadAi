@@ -115,7 +115,10 @@ def fracatlas(b: dict) -> tuple[dict, dict]:
         engines[k] = {"label": f"CarePlix fracture head · {e.get('backbone', k)}", "benchmark": "fracatlas",
                       "n": e.get("n"), "positives": e.get("positives"), "auc": e.get("auc"),
                       "auc_ci": e.get("auc_ci"), "gate_metrics": gm}
-    sel = (b.get("selected_for_api") or {}).get("engine")
+    # the head the API serves (FRACTURE_HEAD): first by development out-of-fold AUC, so the choice is not made on
+    # the test set the numbers are reported on
+    ranking = (b.get("selected_for_api") or {}).get("dev_oof_auc_ranking") or []
+    sel = f"fracture_head_{ranking[0]}" if ranking else (b.get("selected_for_api") or {}).get("engine")
     summary = {
         "module": "msk_xray", "title": "Bone X-ray fractures (qMSK class)", "benchmark": b["benchmark"],
         "dataset": {"name": b["dataset"]["name"], "n": b["dataset"]["split"]["n_test"],

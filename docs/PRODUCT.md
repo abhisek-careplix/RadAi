@@ -76,7 +76,7 @@ output is traceable to model versions and input hashes.
 | X-Raydar | 37 chest X-ray findings + urgency (qXR class) | Live, escalate-only; CXR14 mean AUC 0.791; academic licence |
 | CT head haemorrhage detector (ianpan) | Head CT bleeds (qER class) | Live; CQ500 AUC 0.982 vs qER 0.942; passes performance gate |
 | MONAI nodules, Sybil, AI-CAC, LAA-950 | Chest CT (qCT class) | Live in radai-ct; LUNA16 CPM 0.920, 92.9% sensitivity at 1 FP/scan; passes gate |
-| CarePlix fracture head on RAD-DINO + YOLOv8 boxes | Bone X-ray (qMSK class) | Live, escalate-only; FracAtlas AUC 0.886, specificity below gate |
+| CarePlix fracture head on MedSigLIP + YOLOv8 boxes | Bone X-ray (qMSK class) | Live, escalate-only; FracAtlas AUC 0.927, specificity below gate |
 
 ## Expansion (after TB is proven)
 

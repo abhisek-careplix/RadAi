@@ -176,7 +176,7 @@
     }
    },
    "timing": {
-    "head_ms_per_image": 0.005,
+    "head_ms_per_image": 0.004,
     "backbones": {
      "raddino": {
       "what": "raddino embedding (api/app/models/raddino.py)",
@@ -195,6 +195,341 @@
        "n": 1524,
        "median_s": 0.9514,
        "p90_s": 4.6278
+      }
+     }
+    }
+   }
+  },
+  "fracture_head_medsiglip": {
+   "type": "CarePlix fracture head (logistic probe on frozen embeddings)",
+   "variant": "medsiglip",
+   "backbone": "google/medsiglip-448",
+   "backbone_licence": "MedSigLIP: Health AI Developer Foundations terms of use",
+   "version": "fracture-head-medsiglip-20261208",
+   "artifact": "gs://careplix-labs-radai-models/artifacts/fracture_head_medsiglip.joblib",
+   "selected_C": 0.01,
+   "dev_oof_auc": 0.9108,
+   "n": 817,
+   "positives": 143,
+   "auc": 0.9271,
+   "auc_ci": [
+    0.8987,
+    0.9514
+   ],
+   "spec_at_90_sens": 0.7656,
+   "spec_at_95_sens": 0.6454,
+   "operating_points": {
+    "standard (dev OOF sensitivity >= 90%)": {
+     "threshold": 0.2501,
+     "sensitivity": 0.9161,
+     "sensitivity_ci": [
+      0.8591,
+      0.9513
+     ],
+     "specificity": 0.724,
+     "specificity_ci": [
+      0.6891,
+      0.7564
+     ],
+     "ppv": 0.4132,
+     "npv": 0.976,
+     "tp": 131,
+     "fn": 12,
+     "tn": 488,
+     "fp": 186
+    },
+    "high_sensitivity (dev OOF sensitivity >= 95%)": {
+     "threshold": 0.1428,
+     "sensitivity": 0.958,
+     "sensitivity_ci": [
+      0.9115,
+      0.9806
+     ],
+     "specificity": 0.5935,
+     "specificity_ci": [
+      0.556,
+      0.6299
+     ],
+     "ppv": 0.3333,
+     "npv": 0.9852,
+     "tp": 137,
+     "fn": 6,
+     "tn": 400,
+     "fp": 274
+    }
+   },
+   "calibration": {
+    "brier": 0.0954,
+    "ece": 0.1234
+   },
+   "by_body_part": {
+    "hand": {
+     "n": 256,
+     "positives": 76,
+     "auc": 0.8853,
+     "auc_ci": [
+      0.8369,
+      0.9283
+     ],
+     "sensitivity": 0.9605,
+     "sensitivity_ci": [
+      0.8903,
+      0.9865
+     ],
+     "specificity": 0.4333,
+     "specificity_ci": [
+      0.3631,
+      0.5064
+     ]
+    },
+    "hip": {
+     "n": 36,
+     "positives": 2,
+     "auc": null,
+     "reason": "fewer than 5 fractured or non-fractured images"
+    },
+    "leg": {
+     "n": 425,
+     "positives": 42,
+     "auc": 0.9307,
+     "auc_ci": [
+      0.8771,
+      0.9744
+     ],
+     "sensitivity": 0.8333,
+     "sensitivity_ci": [
+      0.694,
+      0.9168
+     ],
+     "specificity": 0.8433,
+     "specificity_ci": [
+      0.8036,
+      0.8763
+     ]
+    },
+    "mixed": {
+     "n": 80,
+     "positives": 21,
+     "auc": 0.883,
+     "auc_ci": [
+      0.7789,
+      0.9629
+     ],
+     "sensitivity": 0.9048,
+     "sensitivity_ci": [
+      0.7109,
+      0.9735
+     ],
+     "specificity": 0.6102,
+     "specificity_ci": [
+      0.4827,
+      0.7242
+     ]
+    },
+    "shoulder": {
+     "n": 20,
+     "positives": 2,
+     "auc": null,
+     "reason": "fewer than 5 fractured or non-fractured images"
+    }
+   },
+   "timing": {
+    "head_ms_per_image": 0.003,
+    "backbones": {
+     "medsiglip": {
+      "what": "medsiglip embedding (api/app/models/medsiglip.py)",
+      "hardware": "GCP n2-standard-16 (Cascade Lake), CPU only, shared with other jobs (load average 20-40 during extraction), so these are pessimistic",
+      "1_thread": {
+       "n": 300,
+       "median_s": 28.6864,
+       "p90_s": 43.3424
+      },
+      "4_threads": {
+       "n": 3759,
+       "median_s": 2.1738,
+       "p90_s": 2.9737
+      },
+      "6_threads": {
+       "n": 24,
+       "median_s": 1.6398,
+       "p90_s": 1.9146
+      }
+     }
+    }
+   }
+  },
+  "fracture_head_concat": {
+   "type": "CarePlix fracture head (logistic probe on frozen embeddings)",
+   "variant": "concat",
+   "backbone": "microsoft/rad-dino + google/medsiglip-448",
+   "backbone_licence": "RAD-DINO MIT (research use) + MedSigLIP HAI-DEF terms",
+   "version": "fracture-head-concat-20261208",
+   "artifact": "gs://careplix-labs-radai-models/artifacts/fracture_head_concat.joblib",
+   "selected_C": 0.001,
+   "dev_oof_auc": 0.9042,
+   "n": 817,
+   "positives": 143,
+   "auc": 0.9276,
+   "auc_ci": [
+    0.8983,
+    0.9518
+   ],
+   "spec_at_90_sens": 0.7715,
+   "spec_at_95_sens": 0.6424,
+   "operating_points": {
+    "standard (dev OOF sensitivity >= 90%)": {
+     "threshold": 0.2672,
+     "sensitivity": 0.9231,
+     "sensitivity_ci": [
+      0.8675,
+      0.9565
+     ],
+     "specificity": 0.7047,
+     "specificity_ci": [
+      0.6692,
+      0.7379
+     ],
+     "ppv": 0.3988,
+     "npv": 0.9774,
+     "tp": 132,
+     "fn": 11,
+     "tn": 475,
+     "fp": 199
+    },
+    "high_sensitivity (dev OOF sensitivity >= 95%)": {
+     "threshold": 0.1702,
+     "sensitivity": 0.972,
+     "sensitivity_ci": [
+      0.9303,
+      0.9891
+     ],
+     "specificity": 0.5341,
+     "specificity_ci": [
+      0.4964,
+      0.5715
+     ],
+     "ppv": 0.3068,
+     "npv": 0.989,
+     "tp": 139,
+     "fn": 4,
+     "tn": 360,
+     "fp": 314
+    }
+   },
+   "calibration": {
+    "brier": 0.0985,
+    "ece": 0.1438
+   },
+   "by_body_part": {
+    "hand": {
+     "n": 256,
+     "positives": 76,
+     "auc": 0.8695,
+     "auc_ci": [
+      0.8186,
+      0.9145
+     ],
+     "sensitivity": 0.9605,
+     "sensitivity_ci": [
+      0.8903,
+      0.9865
+     ],
+     "specificity": 0.3111,
+     "specificity_ci": [
+      0.248,
+      0.3821
+     ]
+    },
+    "hip": {
+     "n": 36,
+     "positives": 2,
+     "auc": null,
+     "reason": "fewer than 5 fractured or non-fractured images"
+    },
+    "leg": {
+     "n": 425,
+     "positives": 42,
+     "auc": 0.9406,
+     "auc_ci": [
+      0.8892,
+      0.9824
+     ],
+     "sensitivity": 0.8571,
+     "sensitivity_ci": [
+      0.7216,
+      0.9328
+     ],
+     "specificity": 0.8799,
+     "specificity_ci": [
+      0.8435,
+      0.9087
+     ]
+    },
+    "mixed": {
+     "n": 80,
+     "positives": 21,
+     "auc": 0.887,
+     "auc_ci": [
+      0.7837,
+      0.9701
+     ],
+     "sensitivity": 0.9048,
+     "sensitivity_ci": [
+      0.7109,
+      0.9735
+     ],
+     "specificity": 0.5424,
+     "specificity_ci": [
+      0.4166,
+      0.663
+     ]
+    },
+    "shoulder": {
+     "n": 20,
+     "positives": 2,
+     "auc": null,
+     "reason": "fewer than 5 fractured or non-fractured images"
+    }
+   },
+   "timing": {
+    "head_ms_per_image": 0.007,
+    "backbones": {
+     "raddino": {
+      "what": "raddino embedding (api/app/models/raddino.py)",
+      "hardware": "GCP n2-standard-16 (Cascade Lake), CPU only, shared with other jobs (load average 20-40 during extraction), so these are pessimistic",
+      "1_thread": {
+       "n": 2200,
+       "median_s": 20.2457,
+       "p90_s": 28.2569
+      },
+      "2_threads": {
+       "n": 359,
+       "median_s": 2.4568,
+       "p90_s": 2.5218
+      },
+      "6_threads": {
+       "n": 1524,
+       "median_s": 0.9514,
+       "p90_s": 4.6278
+      }
+     },
+     "medsiglip": {
+      "what": "medsiglip embedding (api/app/models/medsiglip.py)",
+      "hardware": "GCP n2-standard-16 (Cascade Lake), CPU only, shared with other jobs (load average 20-40 during extraction), so these are pessimistic",
+      "1_thread": {
+       "n": 300,
+       "median_s": 28.6864,
+       "p90_s": 43.3424
+      },
+      "4_threads": {
+       "n": 3759,
+       "median_s": 2.1738,
+       "p90_s": 2.9737
+      },
+      "6_threads": {
+       "n": 24,
+       "median_s": 1.6398,
+       "p90_s": 1.9146
       }
      }
     }
@@ -506,22 +841,40 @@
   }
  },
  "selected_for_api": {
-  "engine": "fracture_head_raddino",
+  "engine": "fracture_head_concat",
   "rule": "highest held-out TEST AUC (as specified; see caveats)",
   "dev_oof_auc_ranking": [
+   "medsiglip",
+   "concat",
    "raddino"
   ]
  },
  "comparison_test": {
-  "best_head": "fracture_head_raddino",
+  "best_head": "fracture_head_concat",
   "vs": "fracture_yolo",
   "n": 817,
-  "auc_difference": 0.2727,
+  "auc_difference": 0.3148,
   "ci": [
-   0.2149,
-   0.33
+   0.2619,
+   0.3686
   ],
-  "bootstrap_p_two_sided": 0.0
+  "bootstrap_p_two_sided": 0.0,
+  "concat_minus_raddino": {
+   "auc_difference": 0.0421,
+   "ci": [
+    0.0229,
+    0.0621
+   ],
+   "bootstrap_p_two_sided": 0.0
+  },
+  "concat_minus_medsiglip": {
+   "auc_difference": 0.0005,
+   "ci": [
+    -0.0059,
+    0.008
+   ],
+   "bootstrap_p_two_sided": 0.921
+  }
  },
  "near_duplicate_check": {
   "method": "nearest DEV neighbour of each TEST image, cosine of dev-mean-centred RAD-DINO embeddings",
@@ -546,6 +899,24 @@
      0.9197
     ]
    },
+   "fracture_head_medsiglip": {
+    "n": 737,
+    "positives": 130,
+    "auc": 0.9311,
+    "auc_ci": [
+     0.9041,
+     0.9553
+    ]
+   },
+   "fracture_head_concat": {
+    "n": 737,
+    "positives": 130,
+    "auc": 0.9328,
+    "auc_ci": [
+     0.9065,
+     0.9576
+    ]
+   },
    "fracture_yolo": {
     "n": 737,
     "positives": 130,
@@ -559,11 +930,11 @@
  },
  "api_end_to_end": {
   "what": "api/app/models/fracture.py run(): best head incl. backbone embedding(s) + YOLO boxes",
-  "n": 20,
-  "variant_used": "raddino",
-  "median_total_s": 0.7022,
-  "median_head_ms_incl_embedding": 638.0,
-  "median_yolo_ms": 66.0,
+  "n": 30,
+  "variant_used": "concat",
+  "median_total_s": 1.5382,
+  "median_head_ms_incl_embedding": 1499.5,
+  "median_yolo_ms": 38.0,
   "max_abs_score_difference_vs_benchmark": 0.0,
   "errors": [],
   "hardware": "GCP VM CPU only, 8 torch threads, shared with other jobs"

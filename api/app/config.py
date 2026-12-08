@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     ct_timeout_s: float = 900
     # pacs: the CT service pulls the series from Orthanc by id (no 32 MB Cloud Run request cap); upload: post bytes
     ct_source: str = "upload"
+    # Cloud Run: run each analysis inside a request the API sends to itself (SELF_URL), so the instance counts as
+    # busy until it finishes; a background thread alone is cut off when no requests arrive (seen at ~17 minutes)
+    self_url: str = ""
+    self_auth: str = ""  # "google": send an ID token for the API's own URL
     max_audio_mb: int = 10
     # Trained artifacts (TB heads) and the accuracy report; on Cloud Run these live in the models bucket
     artifacts_dir: Path = RADAI_ROOT / "training" / "tb" / "artifacts"
