@@ -12,6 +12,13 @@ dependencies = [
   "Pillow>=10.4",
   "numpy>=1.26",
   "pydicom>=3.0",
+  # decoders for compressed DICOM (JPEG baseline/extended/lossless, JPEG-LS, JPEG 2000, RLE)
+  "python-gdcm>=3.0.24",
+  "pylibjpeg>=2.0",
+  "pylibjpeg-openjpeg>=2.3",
+  "pylibjpeg-rle>=2.0",
+  # 12-bit JPEG Extended (older CT/CR exports); GPL-3.0: research testing only, replace before commercial use
+  "pylibjpeg-libjpeg>=2.1",
   "highdicom>=0.23",
   "sqlalchemy>=2.0",
   "psycopg[binary]>=3.2",

@@ -205,7 +205,7 @@ def store_xray(session: Session, file: UploadFile, module: str = "") -> Study:
         im = imaging.decode(data)
     except imaging.DecodeError as e:
         raise HTTPException(422, str(e)) from None
-    dicom = data if imaging.is_dicom(data) else imaging.to_dicom(
+    dicom = imaging.to_part10(data) if imaging.is_dicom(data) else imaging.to_dicom(
         im, f"{modules.MODULES.get(module or 'chest_xray', 'Chest X-ray')} (imported)")
     stored = orthanc().store(dicom)
     st = register(session, stored["ParentStudy"], source="upload", module=module)
@@ -221,7 +221,7 @@ def store_dicoms(data: bytes) -> dict[str, int]:
 
     def put(blob: bytes) -> None:
         if imaging.is_dicom(blob):
-            sid = orthanc().store(blob)["ParentStudy"]
+            sid = orthanc().store(imaging.to_part10(blob))["ParentStudy"]
             out[sid] = out.get(sid, 0) + 1
 
     if zipfile.is_zipfile(io.BytesIO(data)):

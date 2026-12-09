@@ -84,13 +84,21 @@ Track follow-up from published rules. Licences are recorded but do not block res
 
 Head CT operating point: thresholds set on one third of CQ500 at ≥95% sensitivity and scored on the other two
 thirds (Qure chose theirs on all of CQ500). Intraventricular sensitivity is 78% (thresholds from 10 development
-cases). Not yet covered: skull fracture, midline shift and mass effect (qER detects them). Chest CT on CPU took
-about 25 minutes cold per scan (lung mask, nodules, the Sybil ensemble and AI-CAC); AI-CAC now scores only the
-heart's slices (same Agatston, about half the time). CT results arrive asynchronously, and the CT service streams a
+cases). Not yet covered: skull fracture, midline shift and mass effect (qER detects them). Chest CT runs end to end on
+the hosted platform: a 121-slice LIDC scan took 22.7 minutes cold on 8 CPUs (lung mask 1.7, nodules 5.5, Sybil
+ensemble 7.7, AI-CAC on the heart's slices only 7.2 minutes) and flagged 5 nodules, the largest 12.4 mm. Each
+analysis runs inside a request the API sends to itself, so Cloud Run keeps the instance busy until it finishes. CT results arrive asynchronously, and the CT service streams a
 keep-alive while it works so long requests are not dropped. Large studies upload in parts (Cloud Run caps a request
 at 32 MB) and the CT service pulls the series from the PACS itself. The fracture head is a linear probe on frozen MedSigLIP features (RAD-DINO: AUC 0.886; both combined:
 0.928); fine-tuning on fracture data (GPU) is the next step to reach the specificity gate. Details, per-finding
 tables and caveats: the app's **Accuracy** page and `ct/eval/benchmarks/`, `training/eval/benchmarks/`.
+
+### Uploads
+
+DICOM with or without a `.dcm` extension or the Part 10 preamble (rewritten to Part 10 before it reaches the
+PACS), including JPEG, JPEG-LS, JPEG 2000 and RLE compressed files; multi-frame files use their first frame. PNG,
+JPEG, TIFF (8 or 16 bit), BMP and WebP images are wrapped as DICOM Secondary Capture. A CT series uploads as a zip
+or as its DICOM files, in parts of up to 24 MB; a lone CT slice is stored and the reader is asked for the series.
 
 ## Licences (checked 2026-12-08 from primary sources; awaiting CarePlix legal sign-off)
 

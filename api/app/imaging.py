@@ -23,8 +23,45 @@ class DecodeError(ValueError):
     pass
 
 
+IMAGE_FORMATS = ("PNG", "JPEG", "TIFF", "BMP", "WEBP")
+
+
 def is_dicom(data: bytes) -> bool:
-    return len(data) > 132 and data[128:132] == b"DICM"
+    """DICOM with or without the 128-byte Part 10 preamble (many PACS and CD exports leave it out)."""
+    if len(data) > 132 and data[128:132] == b"DICM":
+        return True
+    if len(data) < 64:
+        return False
+    try:
+        import pydicom
+
+        ds = pydicom.dcmread(io.BytesIO(data), force=True, stop_before_pixels=True)
+        return any(k in ds for k in ("SOPClassUID", "Rows", "Modality"))
+    except Exception:  # noqa: BLE001 - not DICOM
+        return False
+
+
+def to_part10(data: bytes) -> bytes:
+    """The same DICOM as a standard Part 10 file (preamble + file meta), which the PACS requires."""
+    if len(data) > 132 and data[128:132] == b"DICM":
+        return data
+    import pydicom
+    from pydicom.uid import ExplicitVRLittleEndian, ImplicitVRLittleEndian
+
+    ds = pydicom.dcmread(io.BytesIO(data), force=True)
+    meta = ds.file_meta if hasattr(ds, "file_meta") else pydicom.dataset.FileMetaDataset()
+    if "TransferSyntaxUID" not in meta:
+        implicit = ds.original_encoding[0] if getattr(ds, "original_encoding", None) else True
+        meta.TransferSyntaxUID = ImplicitVRLittleEndian if implicit else ExplicitVRLittleEndian
+    meta.MediaStorageSOPClassUID = ds.get("SOPClassUID", SC_SOP_CLASS)
+    if "SOPInstanceUID" not in ds:
+        ds.SOPInstanceUID = pydicom.uid.generate_uid()
+    meta.MediaStorageSOPInstanceUID = ds.SOPInstanceUID
+    ds.file_meta = meta
+    ds.preamble = b"\0" * 128
+    out = io.BytesIO()
+    ds.save_as(out, enforce_file_format=True)
+    return out.getvalue()
 
 
 def decode(data: bytes) -> Image.Image:
@@ -36,8 +73,8 @@ def decode(data: bytes) -> Image.Image:
             im = _decode_dicom(data)
         else:
             with Image.open(io.BytesIO(data)) as raw:
-                if raw.format not in ("PNG", "JPEG"):
-                    raise DecodeError("Only PNG, JPEG or DICOM are supported")
+                if raw.format not in IMAGE_FORMATS:
+                    raise DecodeError("Supported files: DICOM, PNG, JPEG, TIFF, BMP or WebP")
                 im = ImageOps.exif_transpose(raw)
                 if im.mode in ("I;16", "I;16B", "I"):
                     a = np.asarray(im, dtype=np.float32)
@@ -46,6 +83,10 @@ def decode(data: bytes) -> Image.Image:
     except DecodeError:
         raise
     except Exception as e:  # noqa: BLE001 - never echo file contents back
+        from PIL import UnidentifiedImageError
+
+        if isinstance(e, UnidentifiedImageError):
+            raise DecodeError("Not an image: upload DICOM, PNG, JPEG, TIFF, BMP or WebP") from e
         raise DecodeError("Could not decode the image") from e
     if min(im.size) < MIN_SIDE:
         raise DecodeError("Image is too small to analyze")
@@ -61,10 +102,21 @@ def _decode_dicom(data: bytes) -> Image.Image:
     import pydicom
     from pydicom.pixels import apply_modality_lut, apply_voi_lut
 
-    ds = pydicom.dcmread(io.BytesIO(data))
-    if int(getattr(ds, "NumberOfFrames", 1) or 1) != 1:
-        raise DecodeError("Multi-frame DICOM is not supported")
-    px = ds.pixel_array
+    ds = pydicom.dcmread(io.BytesIO(data), force=True)
+    if not any(k in ds for k in ("PixelData", "FloatPixelData", "DoubleFloatPixelData")):
+        raise DecodeError("This DICOM file holds no image (for example a report or a plan)")
+    if "TransferSyntaxUID" not in ds.file_meta:  # a file without its meta header: say how it is encoded
+        from pydicom.uid import ExplicitVRLittleEndian, ImplicitVRLittleEndian
+
+        implicit = ds.original_encoding[0] if getattr(ds, "original_encoding", None) else True
+        ds.file_meta.TransferSyntaxUID = ImplicitVRLittleEndian if implicit else ExplicitVRLittleEndian
+    try:
+        px = ds.pixel_array
+    except Exception as e:  # noqa: BLE001
+        raise DecodeError(f"This DICOM's compression ({ds.file_meta.TransferSyntaxUID.name}) could not be "
+                          "decoded") from e
+    if int(getattr(ds, "NumberOfFrames", 1) or 1) > 1:
+        px = px[0]  # multi-frame (e.g. a cine or tomosynthesis export): the first frame
     if int(getattr(ds, "SamplesPerPixel", 1)) == 3:
         return Image.fromarray(px.astype(np.uint8), "RGB")
     a = apply_voi_lut(apply_modality_lut(px, ds), ds).astype(np.float32)

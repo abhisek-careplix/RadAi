@@ -42,6 +42,8 @@ OUT_OF_SCOPE = {
     "head_ct": r"\blungs?\b|heart|cardi|mediastin|pleura|abdom|liver",
     "chest_ct": r"\bbrain\b|intracranial|cerebr|ventricles of the brain",
 }
+MEASURED = {"calcium", "emphysema"}  # concepts that come as measurements: a sentence may report their value
+MIN_CT_SLICES = 10  # a lone slice or a few key images cannot be read by the 3D CT models
 EMPHYSEMA_LAA = 6.0  # % lung volume below -950 HU commonly reported as visual-emphysema range
 
 
@@ -136,6 +138,8 @@ def unsupported(module: str, text: str, concepts: set[str], assessed: set[str] |
                 flags.append({"sentence": s[:240], "concept": "reassurance about anatomy no model assessed"})
             continue
         for c in mentioned:
+            if c in MEASURED and c in assessed and re.search(r"\d", s):
+                continue  # reports a measured value ("calcium score is 0"), which a model produced
             if c not in concepts:
                 flags.append({"sentence": s[:240], "concept": c})
                 break
@@ -301,6 +305,11 @@ def analyze_ct(module: str, series_id: str, series_meta: dict, archive: Callable
     engines, trace, notes = {}, _trace(data or series_id.encode()), []
     if not s.ct_url:
         notes.append("CT service not connected on this server: study stored for manual reading")
+        return _finish(module, [], {}, notes, engines, trace)
+    n = int(series_meta.get("instances") or 0)
+    if 0 < n < MIN_CT_SLICES:
+        notes.append(f"Only {n} CT image{'s' if n != 1 else ''} in this series: upload the whole series "
+                     "(a zip or all of its DICOM files) for AI analysis")
         return _finish(module, [], {}, notes, engines, trace)
 
     def call():

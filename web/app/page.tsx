@@ -74,7 +74,6 @@ export default function Worklist() {
         <input
           ref={input}
           type="file"
-          accept=".dcm,.dicom,.zip,image/png,image/jpeg,application/dicom,application/zip"
           multiple
           hidden
           onChange={(e) => upload(e.target.files)}
@@ -102,8 +101,8 @@ export default function Worklist() {
           drag ? "border-accent bg-accent-soft text-accent" : "border-line text-ink-3"
         }`}
       >
-        Drop DICOM, PNG or JPEG X-rays, or a CT series (a zip or its DICOM files; large series upload in parts). The
-        study type is read from the DICOM header (or pick it above). Use de-identified images only. Studies sent to the Orthanc PACS appear here automatically.
+        Drop DICOM files (with or without .dcm), PNG, JPEG, TIFF, BMP or WebP X-rays, or a CT series (a zip or its
+        DICOM files; large series upload in parts). The study type is read from the DICOM header (or pick it above). Use de-identified images only. Studies sent to the Orthanc PACS appear here automatically.
       </div>
 
       {error && <div className="mt-4 rounded-2xl bg-red-soft px-4 py-3 text-sm text-red">{error}</div>}

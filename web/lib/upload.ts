@@ -5,7 +5,8 @@ import { unzipSync, zipSync } from "fflate";
 import type { Study } from "@/lib/api";
 
 const PART_BYTES = 24 * 1024 * 1024;
-const IMAGE = /\.(png|jpe?g)$/i;
+// Plain images go one request each; anything else (DICOM with or without .dcm, zips) can be a multi-file series
+const IMAGE = /\.(png|jpe?g|tiff?|bmp|webp)$/i;
 
 /** Files that should go through the part upload: DICOM files or zips, too many or too large for one request. */
 export function needsParts(files: File[]): boolean {

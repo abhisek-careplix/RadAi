@@ -104,3 +104,22 @@ def test_missing_fracture_head_is_not_a_finding(monkeypatch):
     assert out["findings"] == [] and "Manual reading required" in out["report"]
     assert out["engines"]["fracture_head"]["state"] == "failed"
     assert multi.gate_status("", "fracture_detect")["validated"] is False
+
+
+def test_reported_measurement_is_supported_but_an_invented_one_is_not():
+    meas = {"Coronary artery calcium (Agatston-equivalent)": {"value": 0.0, "unit": "Agatston"}}
+    concepts = multi.verified_concepts("chest_ct", [], meas)
+    assessed = multi.assessed_concepts("chest_ct", [], meas)
+    ok = "Coronary artery calcium (Agatston-equivalent) is 0.0 Agatston."
+    assert multi.unsupported("chest_ct", ok, concepts, assessed) == []
+    bad = "There is dense coronary calcification."
+    assert [f["concept"] for f in multi.unsupported("chest_ct", bad, concepts, assessed)] == ["calcium"]
+
+
+def test_single_ct_slice_asks_for_the_whole_series(monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "ct_url", "https://ct.example")
+    out = multi.analyze_ct("chest_ct", "series-1", {"instances": 1}, lambda: b"x")
+    assert out["findings"] == [] and "upload the whole series" in out["notes"][0]
+    assert "Manual reading required" in out["report"]
