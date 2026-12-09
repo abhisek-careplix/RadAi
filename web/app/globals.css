@@ -1,41 +1,29 @@
-@import "tailwindcss";
+/* Astryx owns the reset and the components; Tailwind contributes only its theme variables and utilities (no
+   preflight: its element resets would override Astryx component styles). Utilities come last so they win where a
+   page still uses them. */
+@layer reset, astryx-base, astryx-theme, theme, components, utilities;
+@import "@astryxdesign/core/reset.css";
+@import "@astryxdesign/core/astryx.css";
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
 
-/* Apple-inspired system: SF system font, quiet greys, one accent blue, soft depth. */
+/* Legacy page tokens, mapped onto the Astryx CarePlix theme so every page reads from one source of colour. */
 :root {
-  --bg: #f5f5f7;
-  --card: #ffffff;
-  --ink: #1d1d1f;
-  --ink-2: #6e6e73;
-  --ink-3: #86868b;
-  --line: rgba(0, 0, 0, 0.08);
-  --accent: #0071e3;
-  --accent-soft: rgba(0, 113, 227, 0.1);
-  --red: #e30000;
-  --red-soft: rgba(227, 0, 0, 0.08);
-  --orange: #b25000;
-  --orange-soft: rgba(255, 149, 0, 0.12);
-  --green: #1d8a3a;
-  --green-soft: rgba(52, 199, 89, 0.12);
-  --viewer: #000000;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #000000;
-    --card: #1c1c1e;
-    --ink: #f5f5f7;
-    --ink-2: #a1a1a6;
-    --ink-3: #8e8e93;
-    --line: rgba(255, 255, 255, 0.1);
-    --accent: #2997ff;
-    --accent-soft: rgba(41, 151, 255, 0.16);
-    --red: #ff453a;
-    --red-soft: rgba(255, 69, 58, 0.16);
-    --orange: #ff9f0a;
-    --orange-soft: rgba(255, 159, 10, 0.16);
-    --green: #30d158;
-    --green-soft: rgba(48, 209, 88, 0.16);
-  }
+  --bg: var(--color-background-body);
+  --card: var(--color-background-card);
+  --ink: var(--color-text-primary);
+  --ink-2: var(--color-text-secondary);
+  --ink-3: var(--color-text-secondary);
+  --line: var(--color-border);
+  --accent: var(--color-accent);
+  --accent-soft: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  --red: var(--color-text-error);
+  --red-soft: color-mix(in srgb, var(--color-error) 12%, transparent);
+  --orange: var(--color-text-warning);
+  --orange-soft: color-mix(in srgb, var(--color-warning) 14%, transparent);
+  --green: var(--color-text-success);
+  --green-soft: color-mix(in srgb, var(--color-success) 12%, transparent);
+  --viewer: #000000; /* radiology convention: images are read on black */
 }
 
 @theme inline {
@@ -53,7 +41,7 @@
   --color-orange-soft: var(--orange-soft);
   --color-green: var(--green);
   --color-green-soft: var(--green-soft);
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Inter, Arial, sans-serif;
+  --font-sans: var(--font-family-body, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Inter, Arial, sans-serif);
 }
 
 html {

@@ -1,175 +1,337 @@
 "use client";
 
-import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Priority } from "@/components/ui";
-import { ago, api, MODULES, type Study } from "@/lib/api";
-import { needsParts, uploadParts } from "@/lib/upload";
+/**
+ * Worklist (Astryx `incident-console`): studies grouped by what they need from a reader, each row with its image,
+ * and an inspector that previews the selected study. Frame: header | grouped rows | inspector (resizable).
+ * At 1024 px and below the inspector becomes a bottom sheet.
+ */
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useRouter } from "next/navigation";
+import { AspectRatio } from "@astryxdesign/core/AspectRatio";
+import { Banner } from "@astryxdesign/core/Banner";
+import { BottomSheet } from "@astryxdesign/core/BottomSheet";
+import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { HStack, Layout, LayoutContent, LayoutHeader, LayoutPanel, StackItem, VStack } from "@astryxdesign/core/Layout";
+import { List, ListItem } from "@astryxdesign/core/List";
+import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { ResizeHandle, useResizable } from "@astryxdesign/core/Resizable";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { Selector } from "@astryxdesign/core/Selector";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { StatusDot } from "@astryxdesign/core/StatusDot";
+import { Heading, Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { Thumbnail } from "@astryxdesign/core/Thumbnail";
+import { Timestamp } from "@astryxdesign/core/Timestamp";
+import { useToast } from "@astryxdesign/core/Toast";
+import { Token } from "@astryxdesign/core/Token";
+import { useMediaQuery } from "@astryxdesign/core/hooks";
+import { ListTodo, Upload } from "lucide-react";
+import { ImportDialog } from "@/components/import-dialog";
+import { api, type Study } from "@/lib/api";
+import { clean, DOT, EXAM, exam, GROUPS, group, needsSeries, reason, thumb, type Group } from "@/lib/studies";
 
-export default function Worklist() {
+const styles: Record<string, CSSProperties> = {
+  fill: { height: "100%", minHeight: 0 },
+  searchRow: { padding: "var(--spacing-3)" },
+  groupHeader: { padding: "var(--spacing-2) var(--spacing-3)", backgroundColor: "var(--color-background-muted)" },
+  rows: { overflowY: "auto", minHeight: 0 },
+  inspector: { padding: "var(--spacing-4)", height: "100%", overflowY: "auto" },
+  viewer: { backgroundColor: "var(--viewer)", borderRadius: "var(--radius-md, 8px)", overflow: "hidden" },
+  image: { width: "100%", height: "100%", objectFit: "contain" },
+};
+
+function useStudies() {
   const [studies, setStudies] = useState<Study[] | null>(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState("");
-  const [drag, setDrag] = useState(false);
-  const [filter, setFilter] = useState<"all" | "review first" | "routine">("all");
-  const [module, setModule] = useState("");
-  const input = useRef<HTMLInputElement>(null);
-
-  const load = useCallback(() => {
-    api.studies().then((s) => { setStudies(s); setError(""); }).catch((e) => setError(e.message));
-  }, []);
-
+  const [err, setErr] = useState("");
+  const load = useCallback(() => api.studies().then((s) => { setStudies(s); setErr(""); }).catch((e) => setErr(e.message)), []);
+  const busy = (studies || []).some((s) => s.status === "queued" || s.status === "running");
   useEffect(() => {
     load();
-    const t = setInterval(load, 3000);
+    const t = setInterval(load, busy ? 3000 : 15000);
     return () => clearInterval(t);
-  }, [load]);
+  }, [load, busy]);
+  return { studies, err, load };
+}
 
-  async function upload(files: FileList | null) {
-    if (!files?.length) return;
-    setBusy(true);
-    setError("");
-    try {
-      const list = Array.from(files);
-      if (needsParts(list)) {
-        await uploadParts(list, module, (done, total) => setProgress(`Uploading part ${Math.min(done + 1, total)} of ${total}…`));
-      } else {
-        for (const f of list) await api.upload(f, module);
-      }
-      load();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-      setProgress("");
-      if (input.current) input.current.value = "";
+function Rows({ studies, selectedId, onSelect, onOpen }: {
+  studies: Study[]; selectedId: string | null; onSelect: (id: string) => void; onOpen: (id: string) => void;
+}) {
+  const groups = GROUPS.map((g) => ({ ...g, items: studies.filter((s) => group(s) === g.key) })).filter((g) => g.items.length);
+  if (!groups.length) {
+    return <EmptyState title="No studies match" description="Clear the search or the exam filter, or import a study."
+      icon={<ListTodo aria-hidden />} />;
+  }
+  return (
+    <VStack gap={0}>
+      {groups.map((g) => (
+        <VStack gap={0} key={g.key}>
+          <HStack gap={2} vAlign="center" style={styles.groupHeader}>
+            <Text type="label" color="secondary">{g.label}</Text>
+            <Text type="supporting" color="secondary">{g.items.length}</Text>
+            <StackItem size="fill"><Text type="supporting" color="secondary">{g.hint}</Text></StackItem>
+          </HStack>
+          <List density="compact" hasDividers>
+            {g.items.map((s) => (
+              <ListItem
+                key={s.id}
+                label={s.label}
+                description={`${exam(s)} · ${reason(s)}`}
+                startContent={<Thumbnail src={thumb(s.id, 128)} alt={`${exam(s)} image`} label={s.label} />}
+                endContent={
+                  <HStack gap={3} vAlign="center">
+                    <StatusDot variant={DOT[g.key]} label={g.label} isPulsing={g.key === "analysing"} />
+                    <Timestamp value={s.created_at} format="relative_short" />
+                  </HStack>
+                }
+                onClick={(e) => (e.detail === 2 ? onOpen(s.id) : onSelect(s.id))}
+                isSelected={s.id === selectedId}
+              />
+            ))}
+          </List>
+        </VStack>
+      ))}
+    </VStack>
+  );
+}
+
+function Inspector({ id, summary, onRerun }: { id: string; summary: Study; onRerun: () => void }) {
+  const [detail, setDetail] = useState<Study | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.study(id).then((s) => live && setDetail(s)).catch(() => {});
+    return () => { live = false; };
+  }, [id, summary.status, summary.report_status]);
+  const s = detail?.id === id ? detail : summary;
+  const g = group(s);
+  const r = s.analysis?.result;
+  const flagged = (r?.findings || []).filter((f) => f.flag).slice(0, 6);
+  const meas = Object.entries(r?.measurements || {}).filter(([k]) => !/volume|left|right/i.test(k)).slice(0, 4);
+  const tb = r?.tb;
+  return (
+    <VStack gap={4} style={styles.inspector}>
+      <AspectRatio ratio={1} style={styles.viewer}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={thumb(id, 640)} alt={`${exam(s)} preview`} style={styles.image} />
+      </AspectRatio>
+
+      <VStack gap={2}>
+        <HStack gap={2} vAlign="center" wrap="wrap">
+          <StatusDot variant={DOT[g]} label={GROUPS.find((x) => x.key === g)!.label} />
+          <Text type="label">{GROUPS.find((x) => x.key === g)!.label}</Text>
+          <Token size="sm" label={exam(s)} />
+          {s.report_status === "reviewed"
+            ? <Token size="sm" color="green" label={`Signed${s.report?.reviewer ? ` by ${s.report.reviewer}` : ""}`} />
+            : <Token size="sm" color="gray" label="Not signed" />}
+        </HStack>
+        <Heading level={2}>{s.label}</Heading>
+        <Text type="supporting" color="secondary">{reason(s)}</Text>
+      </VStack>
+
+      <HStack gap={2} wrap="wrap">
+        <Button label="Open study" variant="primary" href={`/studies/${s.id}`} />
+        <Button label="Open in OHIF" variant="secondary" href={s.ohif_url} target="_blank" />
+        <Button label="Re-run AI" variant="ghost" onClick={onRerun} isDisabled={g === "analysing"} />
+      </HStack>
+
+      {needsSeries(s) && (
+        <Banner status="warning" title="Upload the whole series"
+          description="This CT has too few images for the AI. Import the series as a zip or all of its DICOM files." />
+      )}
+
+      {(s.triage?.reasons?.length || 0) > 1 && (
+        <VStack gap={1}>
+          <Heading level={3}>Why this priority</Heading>
+          <List density="compact">
+            {s.triage!.reasons.slice(0, 5).map((x) => <ListItem key={x} label={clean(x)} />)}
+          </List>
+        </VStack>
+      )}
+
+      {(tb || flagged.length > 0 || meas.length > 0) && (
+        <VStack gap={1}>
+          <Heading level={3}>AI findings</Heading>
+          <List density="compact" hasDividers>
+            {tb && (
+              <ListItem label={`TB screen: ${tb.call}`} description={`Score ${tb.score.toFixed(2)} against threshold ${tb.threshold.toFixed(2)}`}
+                endContent={<Token size="sm" color={tb.validated ? "green" : "gray"} label={tb.validated ? "Gate-cleared" : "Research only"} />} />
+            )}
+            {flagged.map((f, i) => (
+              <ListItem key={`${f.name}-${i}`} label={f.name}
+                description={[f.diameter_mm ? `${f.diameter_mm.toFixed(0)} mm` : "", f.location || "", f.urgency || "", `score ${f.score.toFixed(2)}`].filter(Boolean).join(" · ")}
+                endContent={<Token size="sm" color={f.validated ? "green" : "gray"} label={f.validated ? "Gate-cleared" : "Research only"} />} />
+            ))}
+            {meas.map(([k, m]) => (
+              <ListItem key={k} label={k} endContent={<Text type="body">{typeof m.value === "number" ? m.value.toFixed(m.value < 10 ? 1 : 0) : String(m.value)} {m.unit || ""}</Text>} />
+            ))}
+          </List>
+        </VStack>
+      )}
+
+      <Divider />
+      <MetadataList columns="single" label={{ position: "start", width: 96 }}>
+        <MetadataListItem label="Exam"><Text type="body">{exam(s)} · {s.modality}</Text></MetadataListItem>
+        <MetadataListItem label="Source"><Text type="body">{s.source === "pacs" ? "Received from PACS" : "Uploaded"}</Text></MetadataListItem>
+        <MetadataListItem label="Received"><Timestamp value={s.created_at} format="date_time" color="primary" type="body" /></MetadataListItem>
+        <MetadataListItem label="Study ID"><Text type="body">{s.id}</Text></MetadataListItem>
+      </MetadataList>
+    </VStack>
+  );
+}
+
+export default function Worklist() {
+  const router = useRouter();
+  const showToast = useToast();
+  const { studies, err, load } = useStudies();
+  const [query, setQuery] = useState("");
+  const [examFilter, setExamFilter] = useState("all");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [dropped, setDropped] = useState<{ key: number; files: File[] }>({ key: 0, files: [] });
+  const [dragging, setDragging] = useState(false);
+  const [sheet, setSheet] = useState(false);
+  const isNarrow = useMediaQuery("(max-width: 1024px)");
+  const isPhone = useMediaQuery("(max-width: 640px)");
+  const panel = useResizable({ defaultSize: 420, minSize: 340, maxSize: 560 });
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return (studies || []).filter((s) =>
+      (examFilter === "all" || (s.module || "chest_xray") === examFilter) &&
+      (!q || `${s.label} ${exam(s)} ${s.id} ${reason(s)}`.toLowerCase().includes(q)));
+  }, [studies, query, examFilter]);
+
+  // reading order: the order the groups show them in
+  const ordered = useMemo(() => GROUPS.flatMap((g) => visible.filter((s) => group(s) === g.key)), [visible]);
+  const selected = (studies || []).find((s) => s.id === selectedId) ?? ordered[0] ?? null;
+
+  const select = (id: string) => { setSelectedId(id); if (isNarrow) setSheet(true); };
+  const open = (id: string) => router.push(`/studies/${id}`);
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const t = e.target as HTMLElement;
+      if (importing || /INPUT|TEXTAREA|SELECT/.test(t.tagName) || t.isContentEditable) return;
+      if (!ordered.length) return;
+      const i = Math.max(0, ordered.findIndex((s) => s.id === selected?.id));
+      if (e.key === "ArrowDown" || e.key === "j") { e.preventDefault(); setSelectedId(ordered[Math.min(i + 1, ordered.length - 1)].id); }
+      if (e.key === "ArrowUp" || e.key === "k") { e.preventDefault(); setSelectedId(ordered[Math.max(i - 1, 0)].id); }
+      if (e.key === "Enter" && selected) router.push(`/studies/${selected.id}`);
     }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [ordered, selected, importing, router]);
+
+  // drop files anywhere on the worklist to import them
+  useEffect(() => {
+    const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types || []).includes("Files");
+    const over = (e: DragEvent) => { if (hasFiles(e) && !importing) { e.preventDefault(); setDragging(true); } };
+    const leave = (e: DragEvent) => { if (!e.relatedTarget) setDragging(false); };
+    const drop = (e: DragEvent) => {
+      if (!hasFiles(e) || importing) return;
+      e.preventDefault();
+      setDragging(false);
+      const files = Array.from(e.dataTransfer!.files);
+      if (files.length) { setDropped((d) => ({ key: d.key + 1, files })); setImporting(true); }
+    };
+    window.addEventListener("dragover", over);
+    window.addEventListener("dragleave", leave);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("dragleave", leave);
+      window.removeEventListener("drop", drop);
+    };
+  }, [importing]);
+
+  // keep the selected study in view: after an upload it may sit further down, in another group
+  useEffect(() => {
+    document.querySelector('[role="main"] [aria-current="true"]')?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [selected?.id]);
+
+  async function rerun(id: string) {
+    await api.reanalyze(id);
+    showToast({ body: "Analysis started again", uniqueID: `rerun-${id}` });
+    load();
   }
 
-  const rows = (studies || []).filter((s) => filter === "all" || s.triage?.priority === filter);
-  const urgent = (studies || []).filter((s) => s.triage?.priority === "review first").length;
-  const pending = (studies || []).filter((s) => s.status === "queued" || s.status === "running").length;
+  const counts = (k: Group) => (studies || []).filter((s) => group(s) === k).length;
+  const inspector = selected ? <Inspector id={selected.id} summary={selected} onRerun={() => rerun(selected.id)} /> : null;
 
   return (
-    <div>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-sm font-semibold text-accent">Chest X-ray · Bone X-ray · Head CT · Chest CT</p>
-          <h1 className="mt-1 text-[40px] font-semibold leading-tight tracking-[-0.03em]">Worklist</h1>
-          <p className="mt-1 text-[17px] text-ink-2">
-            AI suggests which studies to read first. A clinician reads every study and makes every decision.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <select value={module} onChange={(e) => setModule(e.target.value)} aria-label="Study type"
-            className="rounded-full bg-card px-3 py-2 text-sm shadow-sm outline-none">
-            <option value="">Detect from DICOM</option>
-            {Object.entries(MODULES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
-          <button className="btn btn-primary" onClick={() => input.current?.click()} disabled={busy}>
-            {busy ? progress || "Uploading…" : "Import study"}
-          </button>
-        </div>
-        <input
-          ref={input}
-          type="file"
-          multiple
-          hidden
-          onChange={(e) => upload(e.target.files)}
-        />
-      </div>
-
-      <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {[
-          ["Studies", studies?.length ?? "–"],
-          ["Review first", urgent],
-          ["Analyzing", pending],
-        ].map(([k, v]) => (
-          <div key={k as string} className="card px-5 py-4">
-            <div className="text-xs text-ink-3">{k}</div>
-            <div className="mt-1 text-[28px] font-semibold tracking-tight tabular-nums">{v}</div>
-          </div>
-        ))}
-      </div>
-
-      <div
-        onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
-        onDragLeave={() => setDrag(false)}
-        onDrop={(e) => { e.preventDefault(); setDrag(false); upload(e.dataTransfer.files); }}
-        className={`mt-4 rounded-[20px] border-2 border-dashed px-6 py-5 text-center text-sm transition ${
-          drag ? "border-accent bg-accent-soft text-accent" : "border-line text-ink-3"
-        }`}
-      >
-        Drop DICOM files (with or without .dcm), PNG, JPEG, TIFF, BMP or WebP X-rays, or a CT series (a zip or its
-        DICOM files; large series upload in parts). The study type is read from the DICOM header (or pick it above). Use de-identified images only. Studies sent to the Orthanc PACS appear here automatically.
-      </div>
-
-      {error && <div className="mt-4 rounded-2xl bg-red-soft px-4 py-3 text-sm text-red">{error}</div>}
-
-      <div className="card mt-6 overflow-hidden">
-        <div className="flex items-center gap-1 border-b border-line px-4 py-2.5 text-[13px]">
-          {(["all", "review first", "routine"] as const).map((f) => (
-            <button
-              key={f}
-              onClick={() => setFilter(f)}
-              className={`rounded-full px-3 py-1 capitalize ${filter === f ? "bg-ink text-card" : "text-ink-2 hover:bg-line"}`}
-            >
-              {f}
-            </button>
-          ))}
-        </div>
-        {studies === null ? (
-          <div className="p-10 text-center text-ink-3">Loading…</div>
-        ) : rows.length === 0 ? (
-          <div className="p-12 text-center">
-            <div className="text-lg font-semibold">No studies yet</div>
-            <div className="mt-1 text-sm text-ink-3">Import a chest X-ray to start.</div>
-          </div>
-        ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-xs text-ink-3">
-                <th className="px-5 py-2.5 font-medium">Suggested priority</th>
-                <th className="px-3 py-2.5 font-medium">Study</th>
-                <th className="px-3 py-2.5 font-medium">AI result</th>
-                <th className="hidden px-3 py-2.5 font-medium md:table-cell">Why</th>
-                <th className="hidden px-3 py-2.5 font-medium sm:table-cell">Report</th>
-                <th className="px-5 py-2.5 text-right font-medium">Received</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((s) => (
-                <tr key={s.id} className="border-t border-line transition hover:bg-[color-mix(in_srgb,var(--accent)_4%,transparent)]">
-                  <td className="px-5 py-3.5"><Priority triage={s.triage} status={s.status} /></td>
-                  <td className="px-3 py-3.5">
-                    <Link href={`/studies/${s.id}`} className="font-medium hover:text-accent">{s.label}</Link>
-                    <div className="text-xs text-ink-3">{MODULES[s.module || "chest_xray"]} · {s.source === "pacs" ? "From PACS" : "Uploaded"}</div>
-                  </td>
-                  <td className="px-3 py-3.5 tabular-nums">
-                    {s.module && s.module !== "chest_xray" ? (
-                      s.status === "completed" ? (
-                        <span className={s.flagged?.length ? "font-semibold text-red" : "text-ink-2"}>
-                          {s.flagged?.length ? s.flagged.join(", ") : "No flags"}
-                        </span>
-                      ) : <span className="text-ink-3">–</span>
-                    ) : s.tb ? (
-                      <span className={s.tb.flag ? "font-semibold text-red" : "text-ink-2"}>
-                        {s.tb.score.toFixed(2)}
-                      </span>
-                    ) : <span className="text-ink-3">–</span>}
-                  </td>
-                  <td className="hidden max-w-[360px] truncate px-3 py-3.5 text-ink-2 md:table-cell">
-                    {s.triage?.reasons?.join(" · ") || "–"}
-                  </td>
-                  <td className="hidden px-3 py-3.5 capitalize text-ink-2 sm:table-cell">{s.report_status || "–"}</td>
-                  <td className="px-5 py-3.5 text-right text-ink-3">{ago(s.created_at)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+    <>
+      <Layout
+        height="fill"
+        header={
+          <LayoutHeader hasDivider>
+            <HStack gap={3} vAlign="center" wrap="wrap">
+              <StackItem size="fill">
+                <VStack gap={0}>
+                  <Heading level={1}>Worklist</Heading>
+                  <Text type="supporting" color="secondary">
+                    {studies ? `${counts("first")} to read first · ${counts("analysing")} analysing · ${counts("attention")} need attention` : "Loading studies…"}
+                  </Text>
+                </VStack>
+              </StackItem>
+              {isPhone ? (
+                <Selector label="Filter by exam" isLabelHidden size="sm" value={examFilter} onChange={(v) => setExamFilter(v ?? "all")}
+                  options={[{ value: "all", label: "All exams" }, ...Object.entries(EXAM).map(([value, label]) => ({ value, label }))]} />
+              ) : (
+                <SegmentedControl label="Filter by exam" value={examFilter} onChange={setExamFilter} size="sm">
+                  <SegmentedControlItem label="All" value="all" />
+                  {Object.entries(EXAM).map(([k, v]) => <SegmentedControlItem key={k} label={v} value={k} />)}
+                </SegmentedControl>
+              )}
+              <Button label="Import study" variant="primary" icon={<Upload size={16} aria-hidden />} onClick={() => setImporting(true)} />
+            </HStack>
+          </LayoutHeader>
+        }
+        content={
+          <LayoutContent role="main" padding={0}>
+            <VStack gap={0} style={styles.fill}>
+              <HStack style={styles.searchRow}>
+                <StackItem size="fill">
+                  <TextInput label="Search studies" isLabelHidden type="search" startIcon="search" hasClear
+                    placeholder="Search by name, exam or finding" value={query} onChange={setQuery} />
+                </StackItem>
+              </HStack>
+              {dragging && (
+                <Banner status="info" title="Drop to import" description="DICOM files, a CT series or X-ray images: they open in the import dialog." />
+              )}
+              {err && <Banner status="error" title="Could not load the worklist" description={err} />}
+              <StackItem size="fill" style={styles.rows}>
+                {studies === null ? (
+                  <VStack gap={2} style={styles.searchRow}>
+                    {[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} height={56} />)}
+                  </VStack>
+                ) : (
+                  <Rows studies={visible} selectedId={isNarrow && !sheet ? null : selected?.id ?? null} onSelect={select} onOpen={open} />
+                )}
+              </StackItem>
+            </VStack>
+            {isNarrow && selected && (
+              <BottomSheet isOpen={sheet} onOpenChange={setSheet} label={selected.label} padding={4}>{inspector}</BottomSheet>
+            )}
+          </LayoutContent>
+        }
+        end={isNarrow ? undefined : (
+          <>
+            <ResizeHandle direction="horizontal" hasDivider isAlwaysVisible={false} resizable={panel.props} label="Resize preview" />
+            <LayoutPanel width={panel.size} padding={0} role="complementary" label="Study preview">
+              {inspector ?? <EmptyState title="No study selected" description="Select a study to preview its image and AI findings." isCompact />}
+            </LayoutPanel>
+          </>
         )}
-      </div>
-    </div>
+      />
+      <ImportDialog key={dropped.key} initialFiles={dropped.files} isOpen={importing}
+        onOpenChange={(open) => { setImporting(open); if (!open) setDropped((d) => ({ key: d.key + 1, files: [] })); }} onDone={(st) => {
+        setSelectedId(st.id);
+        if (isNarrow) setSheet(true);
+        showToast({ body: `${st.label} uploaded: AI is reading it now`, uniqueID: `upload-${st.id}` });
+        load();
+      }} />
+    </>
   );
 }

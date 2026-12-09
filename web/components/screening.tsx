@@ -1,31 +1,48 @@
 "use client";
 
+import { Card } from "@astryxdesign/core/Card";
+import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
+import { ProgressBar } from "@astryxdesign/core/ProgressBar";
+import { Text } from "@astryxdesign/core/Text";
+import { Token } from "@astryxdesign/core/Token";
 import type { Screening } from "@/lib/api";
 
+/** The cough result for one screening: how many coughs were heard, the model score and whether it counts. */
 export function CoughSummary({ s }: { s: Screening }) {
   const c = s.cough;
-  if (!c) return <p className="mt-3 text-sm text-ink-3">No cough recording.</p>;
+  if (!c) return <Text type="supporting" color="secondary">No cough recording.</Text>;
   const p = c.primary ? c.models[c.primary] : null;
+  const scored = p && typeof p.score === "number" ? p : null;
   return (
-    <div className="mt-3 rounded-2xl bg-bg p-4 text-sm">
-      <div className="flex items-baseline justify-between">
-        <span className="font-semibold">Cough analysis</span>
-        <span className="text-xs text-ink-3">Google HeAR · CarePlix cough head</span>
-      </div>
-      <div className="mt-1 text-ink-2">
-        {c.quality.coughs} coughs heard{c.quality.ok ? "" : " · recording quality low"}
-      </div>
-      {p && typeof p.score === "number" ? (
-        <div className="mt-2">
-          <div className="flex justify-between"><span>{p.name}</span><span className="tabular-nums font-semibold">{p.score.toFixed(2)}</span></div>
-          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-line"><div className="h-full rounded-full bg-accent" style={{ width: `${p.score * 100}%` }} /></div>
-          <div className="mt-1 text-xs text-ink-3">
-            {c.counts_in_decision ? "Validated: can add people to the X-ray list" : "Research only: not used in the suggestion"}
-          </div>
-        </div>
-      ) : (
-        <div className="mt-1 text-xs text-ink-3">{c.embedding?.detail || c.gate_reasons?.[0] || "No trained cough model yet"}</div>
-      )}
-    </div>
+    <Card padding={4}>
+      <VStack gap={3}>
+        <HStack gap={2} vAlign="center" wrap="wrap">
+          <StackItem size="fill">
+            <Text type="label">Cough analysis</Text>
+          </StackItem>
+          <Text type="supporting" color="secondary">Google HeAR · CarePlix cough head</Text>
+        </HStack>
+        <Text color="secondary">
+          {c.quality.coughs} coughs heard{c.quality.ok ? "" : " · recording quality low"}
+        </Text>
+        {scored ? (
+          <VStack gap={2}>
+            <ProgressBar label={scored.name} value={scored.score!} max={1} hasValueLabel
+              formatValueLabel={(v) => v.toFixed(2)} />
+            <HStack gap={2} vAlign="center" wrap="wrap">
+              <Token size="sm" color={c.counts_in_decision ? "green" : "gray"}
+                label={c.counts_in_decision ? "Validated" : "Research only"} />
+              <Text type="supporting" color="secondary">
+                {c.counts_in_decision ? "Can add people to the X-ray list" : "Not used in the suggestion"}
+              </Text>
+            </HStack>
+          </VStack>
+        ) : (
+          <Text type="supporting" color="secondary">
+            {c.embedding?.detail || c.gate_reasons?.[0] || "No trained cough model yet"}
+          </Text>
+        )}
+      </VStack>
+    </Card>
   );
 }

@@ -1,0 +1,14 @@
+{
+  "name": "careplix",
+  "like": "neutral",
+  "mode": "both",
+  "settings": [
+    {
+      "thing": "accent",
+      "value": "#0B5FCC",
+      "source": "dial"
+    }
+  ],
+  "lifted": [],
+  "palette": "f944244ca38bc2ece20cf8eef44091e4dbf60dfdf7680d0a1ba159ff7bf412c5"
+}

@@ -37,3 +37,6 @@ web/next-env.d.ts
 .pytest_cache/
 .ruff_cache/
 .DS_Store
+
+# Astryx theme editor preview pages (regenerate: npx astryx experimental theme editor show careplix)
+web/themes/*/*.html

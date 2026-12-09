@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { HStack, StackItem } from "@astryxdesign/core/Layout";
 
 export type Recording = { blob: Blob; name: string; seconds: number };
 
@@ -89,14 +90,23 @@ export function useRecorder(maxSeconds: number, onDone?: (r: Recording) => void)
   return { state, level, elapsed, error, rec, start, stop, reset };
 }
 
+/** One bar of the meter. Its height follows the live microphone level, so it is the one value set inline. */
+const bar: CSSProperties = {
+  width: "var(--spacing-1)",
+  borderRadius: "var(--radius-full)",
+  backgroundColor: "var(--color-accent)",
+  transition: "height 75ms linear",
+};
+
+/** Live microphone level as a row of bars. Decorative: the record button says whether it is recording. */
 export function LevelMeter({ level, active }: { level: number; active: boolean }) {
   const bars = 24;
   return (
-    <div className="flex h-10 items-end justify-center gap-[3px]" aria-hidden>
+    <HStack gap={0.5} hAlign="center" vAlign="end" height={40} aria-hidden>
       {Array.from({ length: bars }, (_, i) => {
         const h = active ? Math.max(0.08, Math.min(1, level * 2.2 * (0.55 + 0.45 * Math.sin((i / bars) * Math.PI)))) : 0.08;
-        return <span key={i} className="w-[5px] rounded-full bg-accent transition-[height] duration-75" style={{ height: `${h * 100}%` }} />;
+        return <StackItem key={i} style={{ ...bar, height: `${h * 100}%` }} />;
       })}
-    </div>
+    </HStack>
   );
 }

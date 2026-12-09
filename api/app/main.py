@@ -8,6 +8,7 @@ series, so it shows up in OHIF next to the original image.
 from __future__ import annotations
 
 import hmac
+from functools import lru_cache
 import io
 import threading
 import traceback
@@ -308,14 +309,43 @@ def register(session: Session, orthanc_study_id: str, source: str, module: str =
     return st
 
 
+@lru_cache(maxsize=32)
+def _instance_image(instance_id: str):
+    """The decoded display image of an Orthanc instance (instances never change, so it is cached)."""
+    return imaging.decode(orthanc().instance_file(instance_id))
+
+
+@lru_cache(maxsize=512)
+def _rendered(instance_id: str, side: int, fmt: str) -> bytes:
+    im = _instance_image(instance_id).copy()
+    im.thumbnail((side, side))
+    buf = io.BytesIO()
+    if fmt == "JPEG":
+        im.convert("L").save(buf, format="JPEG", quality=82)
+    else:
+        im.convert("L").save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def _image_response(study_id: str, session: Session, side: int, fmt: str) -> Response:
+    st = load_study(session, study_id)
+    try:
+        data = _rendered(st.orthanc_instance_id, side, fmt)
+    except imaging.DecodeError as e:
+        raise HTTPException(422, str(e)) from None
+    return Response(data, media_type="image/jpeg" if fmt == "JPEG" else "image/png",
+                    headers={"Cache-Control": "private, max-age=86400"})
+
+
 @app.get("/api/studies/{study_id}/image")
 def study_image(study_id: str, session: Session = Depends(db)) -> Response:
-    st = load_study(session, study_id)
-    im = imaging.decode(orthanc().instance_file(st.orthanc_instance_id))
-    im.thumbnail((2048, 2048))
-    buf = io.BytesIO()
-    im.convert("L").save(buf, format="PNG")
-    return Response(buf.getvalue(), media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
+    return _image_response(study_id, session, 2048, "PNG")
+
+
+@app.get("/api/studies/{study_id}/thumb")
+def study_thumb(study_id: str, size: int = 160, session: Session = Depends(db)) -> Response:
+    """A small JPEG preview for lists and the inspector (size 64-640 px on the long side)."""
+    return _image_response(study_id, session, max(64, min(size, 640)), "JPEG")
 
 
 @app.get("/api/analyses/{analysis_id}/heatmap")

@@ -187,7 +187,8 @@ api/            FastAPI service: app/engine (registry, gates, router, decisions,
 ct/             CT service: app/head.py (head CT bleeds), app/chest.py (nodules, risk, calcium, emphysema), eval/
 registry/       models.yaml: tasks, gates, model and dataset licences
 training/       tb/ (download, features, train), eval/ (head-to-head evaluation), metrics, MLflow tracking
-web/            Next.js app: worklist, study viewer, report editor, model registry, accuracy
+web/            Next.js app on the Astryx design system: worklist, study viewer, report, screening, Track, accuracy
+docs/UX.md      Experience design: people, journeys J1–J6 with acceptance checks, verification
 infra/          docker-compose for Postgres + Orthanc (OHIF, DICOMweb, new-study hook)
 deploy/gcp/     Cloud Run / Cloud SQL / Cloud Build deployment
 ```

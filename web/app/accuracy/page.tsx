@@ -1,7 +1,38 @@
 "use client";
 
-import { useEffect, useState } from "react";
+/**
+ * Accuracy (Astryx `dashboard-scorecard`): a scorecard of every module against its target, then the TB chest X-ray
+ * engines (table, ROC, WHO targets), the TB head candidates at both operating points, and the module benchmarks.
+ * Every number is read from /api/accuracy as the evaluation wrote it. Module benchmarks (engines carrying a
+ * `benchmark` key) are kept out of the TB table and shown in their own section.
+ */
+import { useEffect, useMemo, useState } from "react";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Card } from "@astryxdesign/core/Card";
+import { Grid } from "@astryxdesign/core/Grid";
+import { HStack, Layout, LayoutContent, LayoutHeader, StackItem, VStack } from "@astryxdesign/core/Layout";
+import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { StatusDot } from "@astryxdesign/core/StatusDot";
+import {
+  Table,
+  pixel,
+  proportional,
+  useTableSortable,
+  useTableSortableState,
+  type TableColumn,
+} from "@astryxdesign/core/Table";
+import { Heading, Text } from "@astryxdesign/core/Text";
+import { Timestamp } from "@astryxdesign/core/Timestamp";
+import { ModuleBenchmarks, MODULE_ORDER, datasetLine, type Bench } from "@/components/accuracy-modules";
+import { ROC_COLORS, RocChart, Swatch, type Curve } from "@/components/accuracy-roc";
 import { type Json, api, pct } from "@/lib/api";
+
+type Point = {
+  threshold: number; sensitivity: number; specificity: number; ppv: number | null; npv: number;
+  sensitivity_ci: [number, number]; specificity_ci: [number, number]; meets_who_minimal: boolean;
+  tp: number; fn: number; tn: number; fp: number;
+};
 
 type Eng = {
   label: string;
@@ -12,232 +43,355 @@ type Eng = {
   auc_ci?: [number, number];
   spec_at_90_sens?: number;
   roc?: [number, number][];
-  at_threshold?: {
-    threshold: number; sensitivity: number; specificity: number; ppv: number; npv: number;
-    sensitivity_ci: [number, number]; specificity_ci: [number, number]; meets_who_minimal: boolean;
-    tp: number; fn: number; tn: number; fp: number;
-  };
+  at_threshold?: Point;
   calibration?: { brier: number; ece: number };
+  benchmark?: string;
 };
 
-const COLORS = ["#0071e3", "#e30000", "#34c759", "#ff9500", "#af52de", "#5ac8fa", "#8e8e93"];
+type EngineRow = Record<string, unknown> & {
+  id: string; label: string; color?: string; n: number; detail: string; isRule: boolean;
+  auc?: number; aucCi?: [number, number]; at?: Point; spec90?: number;
+};
 
-function Roc({ engines }: { engines: [string, Eng][] }) {
-  const S = 300;
-  const withRoc = engines.filter(([, e]) => e.roc?.length);
+const WHO_FALLBACK = { minimal: { sensitivity: 0.9, specificity: 0.7 }, optimal: { sensitivity: 0.95, specificity: 0.8 } };
+
+const ci = (c?: [number, number]) => (c ? `${pct(c[0])}–${pct(c[1])}` : "");
+const missingLast = (a?: number, b?: number) => (a ?? -Infinity) - (b ?? -Infinity);
+
+function Figure({ value, sub }: { value: string; sub?: string }) {
   return (
-    <svg viewBox={`-34 -10 ${S + 50} ${S + 46}`} className="w-full max-w-[380px]">
-      <rect x={0} y={0} width={S} height={S} fill="none" stroke="var(--line)" />
-      {[0.25, 0.5, 0.75].map((g) => (
-        <g key={g}>
-          <line x1={g * S} y1={0} x2={g * S} y2={S} stroke="var(--line)" />
-          <line x1={0} y1={S - g * S} x2={S} y2={S - g * S} stroke="var(--line)" />
-        </g>
-      ))}
-      <line x1={0} y1={S} x2={S} y2={0} stroke="var(--ink-3)" strokeDasharray="4 4" />
-      {/* WHO minimal target: sensitivity >= 0.9, specificity >= 0.7 (FPR <= 0.3) */}
-      <rect x={0} y={0} width={0.3 * S} height={0.1 * S} fill="rgba(52,199,89,.18)" stroke="#34c759" strokeDasharray="3 3" />
-      {withRoc.map(([k, e], i) => (
-        <polyline key={k} fill="none" stroke={COLORS[i % COLORS.length]} strokeWidth={2.2}
-          points={e.roc!.map(([x, y]) => `${x * S},${S - y * S}`).join(" ")} />
-      ))}
-      <text x={S / 2} y={S + 30} textAnchor="middle" fontSize="11" fill="var(--ink-3)">1 − specificity</text>
-      <text x={-24} y={S / 2} textAnchor="middle" fontSize="11" fill="var(--ink-3)" transform={`rotate(-90 -24 ${S / 2})`}>Sensitivity</text>
-      <text x={4} y={14} fontSize="9" fill="#34c759">WHO target</text>
-    </svg>
+    <VStack gap={0}>
+      <Text type="body" hasTabularNumbers>{value}</Text>
+      {sub && <Text type="supporting" color="secondary" hasTabularNumbers>{sub}</Text>}
+    </VStack>
   );
 }
 
-type Bench = {
-  module: string; title: string; benchmark: string;
-  dataset: { name: string; n: number; positives?: number; note?: string };
-  headline: { metric: string; careplix?: string; value?: number; comparator_value?: number };
-  comparator?: { name: string; published?: string };
-  display: { columns: string[]; rows: string[][]; footnote?: string };
-  caveats?: string[];
-};
-const MODULE_ORDER = ["chest_xray", "head_ct", "chest_ct", "msk_xray"];
-
-function Modules({ benchmarks }: { benchmarks: Record<string, Bench> }) {
-  const list = Object.values(benchmarks).sort((a, b) => MODULE_ORDER.indexOf(a.module) - MODULE_ORDER.indexOf(b.module));
+function Verdict({ ok, yes, no }: { ok: boolean; yes: string; no: string }) {
   return (
-    <>
-      <h2 className="mt-10 text-2xl font-semibold tracking-tight">Modules beyond TB · against Qure.ai where published</h2>
-      <p className="mt-1 max-w-3xl text-sm text-ink-2">
-        Each module scored on a public benchmark the models were not trained on. Qure.ai figures are as they published
-        them; where Qure published none, we say so. Research testing only.
-      </p>
-      <div className="mt-4 space-y-5">
-        {list.map((b) => (
-          <div key={b.benchmark} className="card overflow-x-auto p-6">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="font-semibold">{b.title}</h3>
-              <span className="text-xs text-ink-3">{b.dataset.name} · n={b.dataset.n}{b.dataset.positives != null ? ` · ${b.dataset.positives} positive` : ""}</span>
-            </div>
-            {b.headline?.value != null && (
-              <div className="mt-3 flex flex-wrap gap-6">
-                <div>
-                  <div className="text-xs text-ink-3">CarePlix · {b.headline.metric}</div>
-                  <div className="text-[28px] font-semibold tabular-nums tracking-tight">{b.headline.value.toFixed(3)}</div>
-                </div>
-                {b.headline.comparator_value != null && (
-                  <div>
-                    <div className="text-xs text-ink-3">{b.comparator?.name} · published</div>
-                    <div className="text-[28px] font-semibold tabular-nums tracking-tight text-ink-2">{b.headline.comparator_value.toFixed(3)}</div>
-                  </div>
-                )}
-              </div>
-            )}
-            <table className="mt-4 w-full text-sm">
-              <thead>
-                <tr className="text-left text-xs text-ink-3">
-                  {b.display.columns.map((c) => <th key={c} className="py-2 pr-3 font-medium">{c}</th>)}
-                </tr>
-              </thead>
-              <tbody>
-                {b.display.rows.map((row, i) => (
-                  <tr key={i} className="border-t border-line">
-                    {row.map((cell, j) => <td key={j} className={`py-2 pr-3 ${j ? "tabular-nums" : ""}`}>{cell}</td>)}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {b.display.footnote && <p className="mt-3 text-xs text-ink-3">{b.display.footnote}</p>}
-            {b.comparator?.published && !b.headline?.comparator_value && (
-              <p className="mt-1 text-xs text-ink-3">{b.comparator.name}: {b.comparator.published}</p>
-            )}
-            {(b.caveats?.length || 0) > 0 && (
-              <details className="mt-2 text-xs text-ink-3">
-                <summary className="cursor-pointer">Caveats ({b.caveats!.length})</summary>
-                <ul className="mt-1 list-disc space-y-1 pl-4">{b.caveats!.map((c) => <li key={c}>{c}</li>)}</ul>
-              </details>
-            )}
-          </div>
-        ))}
-      </div>
-    </>
+    <HStack gap={2} vAlign="center">
+      <StatusDot variant={ok ? "success" : "error"} label={ok ? yes : no} />
+      <Text type="body">{ok ? yes : no}</Text>
+    </HStack>
+  );
+}
+
+function SectionHeading({ title, hint }: { title: string; hint?: string }) {
+  return (
+    <VStack gap={1}>
+      <Heading level={2}>{title}</Heading>
+      {hint && <Text type="body" color="secondary">{hint}</Text>}
+    </VStack>
+  );
+}
+
+// ============= SCORECARD =============
+
+function Tile({ module, value, caption, status }: {
+  module: string; value: string; caption: string;
+  status: { variant: "success" | "warning" | "error" | "neutral"; text: string };
+}) {
+  return (
+    <Card padding={5}>
+      <VStack gap={2}>
+        <Text type="label" color="secondary">{module}</Text>
+        <Heading level={2} accessibilityLevel={3}>{value}</Heading>
+        <Text type="supporting" color="secondary">{caption}</Text>
+        <HStack gap={2} vAlign="center">
+          <StatusDot variant={status.variant} label={status.text} />
+          <Text type="supporting">{status.text}</Text>
+        </HStack>
+      </VStack>
+    </Card>
+  );
+}
+
+function Scorecard({ rule, who, benchmarks }: { rule?: Eng; who: typeof WHO_FALLBACK; benchmarks: Bench[] }) {
+  const t = rule?.at_threshold;
+  return (
+    <Grid columns={{ minWidth: 200, max: 5 }} gap={3}>
+      {t && rule && (
+        <Tile module="TB on chest X-ray" value={`${pct(t.sensitivity, 1)} / ${pct(t.specificity, 1)}`}
+          caption={`Sensitivity / specificity of the engine rule, n=${rule.n}. WHO minimal: ≥${pct(who.minimal.sensitivity)} / ≥${pct(who.minimal.specificity)}.`}
+          status={t.meets_who_minimal
+            ? { variant: "success", text: "Meets the WHO minimal target" }
+            : { variant: "error", text: "Below the WHO minimal target" }} />
+      )}
+      {benchmarks.filter((b) => b.headline?.value != null).map((b) => {
+        const v = b.headline.value!;
+        const cv = b.headline.comparator_value;
+        return (
+          <Tile key={b.benchmark} module={b.title} value={v.toFixed(3)}
+            caption={`CarePlix ${b.headline.metric} · ${datasetLine(b)}`}
+            status={cv == null
+              ? { variant: "neutral", text: `No published ${b.comparator?.name ?? "comparator"} figure` }
+              : v >= cv
+                ? { variant: "success", text: `Above ${b.comparator?.name} (${cv.toFixed(3)} published)` }
+                : { variant: "warning", text: `Below ${b.comparator?.name} (${cv.toFixed(3)} published)` }} />
+        );
+      })}
+    </Grid>
+  );
+}
+
+// ============= TB ENGINES =============
+
+function EnginesTable({ rows, rule }: { rows: EngineRow[]; rule: EngineRow | null }) {
+  const { sortedData, sortConfig } = useTableSortableState<EngineRow>({
+    data: rows,
+    comparators: {
+      label: (a, b) => a.label.localeCompare(b.label),
+      auc: (a, b) => missingLast(a.auc, b.auc),
+      sensitivity: (a, b) => missingLast(a.at?.sensitivity, b.at?.sensitivity),
+      specificity: (a, b) => missingLast(a.at?.specificity, b.at?.specificity),
+      spec90: (a, b) => missingLast(a.spec90, b.spec90),
+      who: (a, b) => Number(a.at?.meets_who_minimal ?? -1) - Number(b.at?.meets_who_minimal ?? -1),
+    },
+  });
+  const sortable = useTableSortable<EngineRow>(sortConfig);
+  const columns: TableColumn<EngineRow>[] = [
+    {
+      key: "label", header: "Engine", width: proportional(2), sortable: true,
+      renderCell: (e) => (
+        <HStack gap={2} vAlign="start">
+          {e.color ? <Swatch color={e.color} /> : e.isRule ? <Swatch color="var(--color-text-secondary)" isPoint /> : null}
+          <VStack gap={0}>
+            <Text type="body" weight="medium">{e.label}</Text>
+            <Text type="supporting" color="secondary">{e.detail}</Text>
+          </VStack>
+        </HStack>
+      ),
+    },
+    {
+      key: "auc", header: "AUC (95% CI)", width: pixel(140), sortable: true,
+      renderCell: (e) => <Figure value={e.auc?.toFixed(3) ?? "–"} sub={e.aucCi?.map((v) => v.toFixed(3)).join("–")} />,
+    },
+    {
+      key: "sensitivity", header: "Sensitivity", width: pixel(124), sortable: true,
+      renderCell: (e) => <Figure value={e.at ? pct(e.at.sensitivity, 1) : "–"} sub={ci(e.at?.sensitivity_ci)} />,
+    },
+    {
+      key: "specificity", header: "Specificity", width: pixel(124), sortable: true,
+      renderCell: (e) => <Figure value={e.at ? pct(e.at.specificity, 1) : "–"} sub={ci(e.at?.specificity_ci)} />,
+    },
+    {
+      key: "spec90", header: "Spec @ 90% sens", width: pixel(140), sortable: true,
+      renderCell: (e) => <Figure value={e.spec90 != null ? pct(e.spec90, 1) : "–"} />,
+    },
+    {
+      key: "who", header: "WHO minimal", width: pixel(124), sortable: true,
+      renderCell: (e) => (e.at ? <Verdict ok={e.at.meets_who_minimal} yes="Meets" no="Below" /> : <Text type="body">–</Text>),
+    },
+  ];
+  // the engine rule is the decision the engine makes, so it stays as the last row whatever the sort
+  return (
+    <Table<EngineRow> data={rule ? [...sortedData, rule] : sortedData} columns={columns} idKey="id"
+      density="balanced" dividers="rows" verticalAlign="top" plugins={{ sortable }} />
+  );
+}
+
+// ============= TB HEAD CANDIDATES =============
+
+type SetRow = Record<string, unknown> & { id: string; set: string; auc?: number; std?: Json; high?: Json; isWeak: boolean };
+
+function pair(t?: Json): string {
+  return t ? `${pct(t.sensitivity, 1)} / ${pct(t.specificity, 1)}` : "–";
+}
+
+const HEAD_COLUMNS: TableColumn<SetRow>[] = [
+  { key: "set", header: "Test set", width: proportional(1.4), renderCell: (r) => <Text type="body" color="secondary">{r.set}</Text> },
+  {
+    key: "auc", header: "AUC", width: proportional(1),
+    renderCell: (r) => r.isWeak ? (
+      <HStack gap={1} vAlign="center" wrap="wrap">
+        <StatusDot variant="error" label="Fails the external-site check" />
+        <Text type="body" weight="semibold" hasTabularNumbers>{r.auc?.toFixed(3)}</Text>
+        <Text type="supporting">fails external check</Text>
+      </HStack>
+    ) : <Text type="body" hasTabularNumbers>{r.auc?.toFixed(3) ?? "–"}</Text>,
+  },
+  { key: "std", header: "Sens / spec (standard)", width: proportional(1.2), renderCell: (r) => <Text type="body" hasTabularNumbers>{pair(r.std)}</Text> },
+  { key: "high", header: "Sens / spec (high-sens)", width: proportional(1.2), renderCell: (r) => <Text type="body" hasTabularNumbers>{pair(r.high)}</Text> },
+];
+
+function HeadCard({ e }: { e: Json }) {
+  const ext = e.external as Json | undefined;
+  const weak = ext?.auc != null && ext.auc < 0.85;
+  const rows: SetRow[] = [
+    { id: "test", set: `Held-out test (n=${e.n})`, auc: e.auc, std: e.at_threshold, high: e.high_sensitivity, isWeak: false },
+    ...(ext ? [{ id: "external", set: `New hospital (n=${ext.n})`, auc: ext.auc, std: ext.at_threshold, high: e.external_high_sensitivity, isWeak: weak }] : []),
+  ];
+  return (
+    <Card padding={5}>
+      <VStack gap={3}>
+        <HStack gap={2} vAlign="end" wrap="wrap">
+          <StackItem size="fill"><Heading level={3}>{e.label}</Heading></StackItem>
+          <Text type="supporting" color="secondary">{e.version}</Text>
+        </HStack>
+        <Table<SetRow> data={rows} columns={HEAD_COLUMNS} idKey="id" density="compact" dividers="rows" />
+        <Text type="supporting" color="secondary">
+          High-sensitivity point {e.high_sensitivity_prespecified ? "pre-specified" : "chosen after this head's standard-point results were seen (post-hoc)"}.
+          {e.calibration ? ` Brier ${e.calibration.brier.toFixed(3)}, ECE ${e.calibration.ece.toFixed(3)}.` : ""}
+          {weak ? " Fails the external-site check: likely learned scanner or site shortcuts." : ""}
+        </Text>
+      </VStack>
+    </Card>
+  );
+}
+
+// ============= PAGE =============
+
+function Loading() {
+  return (
+    <VStack gap={6}>
+      <Grid columns={{ minWidth: 200, max: 5 }} gap={3}>
+        {[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} height={160} index={i} />)}
+      </Grid>
+      <Skeleton height={420} />
+    </VStack>
   );
 }
 
 export default function Accuracy() {
   const [d, setD] = useState<Json | null>(null);
   const [err, setErr] = useState("");
+  const [selected, setSelected] = useState<string | null>(null);
   useEffect(() => {
     api.accuracy().then(setD).catch((e) => setErr(e.message));
   }, []);
 
-  if (err) return <div className="rounded-2xl bg-orange-soft p-4 text-orange">{err}</div>;
-  if (!d) return <div className="p-10 text-center text-ink-3">Loading…</div>;
-  // module benchmarks carry a `benchmark` key and are shown in their own section, not in the TB table
-  const engines = Object.entries(d.engines as Record<string, Eng & { benchmark?: string }>)
-    .filter(([k, e]) => k !== "pipeline_rule" && !e.benchmark);
-  const rule = d.engines.pipeline_rule as Eng | undefined;
-  const heads = engines.filter(([k]) => k.startsWith("tb_head_"));
-  const ci = (c?: [number, number]) => (c ? `${pct(c[0])}–${pct(c[1])}` : "");
+  const view = useMemo(() => {
+    if (!d) return null;
+    const all = Object.entries((d.engines ?? {}) as Record<string, Eng>);
+    // module benchmarks carry a `benchmark` key and are shown in their own section, not in the TB table
+    const engines = all.filter(([k, e]) => k !== "pipeline_rule" && !e.benchmark);
+    const rule = (d.engines?.pipeline_rule as Eng | undefined) ?? undefined;
+    const color = new Map(engines.filter(([, e]) => e.roc?.length).map(([k], i) => [k, ROC_COLORS[i % ROC_COLORS.length]]));
+    const rows: EngineRow[] = engines.map(([k, e]) => ({
+      id: k, label: e.label, color: color.get(k), n: e.n, isRule: false,
+      detail: `n=${e.n} · threshold ${e.at_threshold?.threshold.toFixed(2) ?? "–"}`,
+      auc: e.auc, aucCi: e.auc_ci, at: e.at_threshold, spec90: e.spec_at_90_sens,
+    }));
+    const ruleRow: EngineRow | null = rule?.at_threshold
+      ? { id: "pipeline_rule", label: rule.label, n: rule.n, isRule: true, detail: `n=${rule.n} · binary rule`, at: rule.at_threshold }
+      : null;
+    const curves: Curve[] = engines.filter(([, e]) => e.roc?.length).map(([k, e]) => ({
+      key: k, label: e.label, color: color.get(k)!, roc: e.roc!,
+      point: e.at_threshold ? [1 - e.at_threshold.specificity, e.at_threshold.sensitivity] : undefined,
+    }));
+    const heads = engines.filter(([k]) => k.startsWith("tb_head_")).map(([, e]) => e as Json);
+    const benchmarks = Object.values((d.benchmarks ?? {}) as Record<string, Bench>)
+      .sort((a, b) => MODULE_ORDER.indexOf(a.module) - MODULE_ORDER.indexOf(b.module));
+    const who = { ...WHO_FALLBACK, ...(d.who_triage_target ?? {}) } as typeof WHO_FALLBACK;
+    return { rows, ruleRow, rule, curves, heads, benchmarks, who };
+  }, [d]);
+
+  const ts = d?.test_set as Json | undefined;
 
   return (
-    <div>
-      <p className="text-sm font-semibold text-accent">Held-out evaluation</p>
-      <h1 className="mt-1 text-[40px] font-semibold tracking-[-0.03em]">TB triage accuracy</h1>
-      <p className="mt-1 max-w-3xl text-[17px] text-ink-2">
-        Every engine scored on the same {d.test_set.n} held-out chest X-rays ({d.test_set.tb} with TB) that no CarePlix component
-        was trained or tuned on. Source: {d.test_set.source}. Generated {new Date(d.generated_at).toLocaleString()}.
-      </p>
+    <Layout
+      height="fill"
+      contentWidth={1440}
+      header={
+        <LayoutHeader hasDivider>
+          <VStack gap={1}>
+            <Heading level={1}>Accuracy</Heading>
+            <Text type="supporting" color="secondary">
+              Each module on data it was not trained or tuned on, against its target. Research testing only.
+            </Text>
+          </VStack>
+        </LayoutHeader>
+      }
+      content={
+        <LayoutContent role="main" padding={6}>
+          {err ? (
+            <Banner status="error" title="Could not load the accuracy results" description={`${err}. Reload the page to try again.`} />
+          ) : !d || !view ? <Loading /> : (
+            <VStack gap={10}>
+              <VStack gap={4}>
+                <SectionHeading title="Scorecard" hint="The headline result of each module on its held-out or external test set." />
+                <Scorecard rule={view.rule} who={view.who} benchmarks={view.benchmarks} />
+              </VStack>
 
-      <div className="mt-8 grid grid-cols-1 gap-5 lg:grid-cols-[400px_minmax(0,1fr)]">
-        <div className="card p-6">
-          <h2 className="font-semibold">ROC curves</h2>
-          <Roc engines={engines} />
-          <ul className="mt-3 space-y-1 text-sm">
-            {engines.filter(([, e]) => e.roc?.length).map(([k, e], i) => (
-              <li key={k} className="flex items-center gap-2">
-                <span className="h-2.5 w-2.5 rounded-full" style={{ background: COLORS[i % COLORS.length] }} />
-                {e.label}
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div className="card overflow-x-auto p-6">
-          <h2 className="font-semibold">Engines</h2>
-          <table className="mt-3 w-full text-sm">
-            <thead>
-              <tr className="text-left text-xs text-ink-3">
-                <th className="py-2 pr-3 font-medium">Engine</th>
-                <th className="py-2 pr-3 font-medium">AUC (95% CI)</th>
-                <th className="py-2 pr-3 font-medium">Sensitivity</th>
-                <th className="py-2 pr-3 font-medium">Specificity</th>
-                <th className="py-2 pr-3 font-medium">Spec @ 90% sens</th>
-                <th className="py-2 font-medium">WHO min</th>
-              </tr>
-            </thead>
-            <tbody>
-              {engines.map(([k, e]) => (
-                <tr key={k} className="border-t border-line align-top">
-                  <td className="py-3 pr-3"><div className="font-medium">{e.label}</div><div className="text-xs text-ink-3">n={e.n} · threshold {e.at_threshold?.threshold.toFixed(2)}</div></td>
-                  <td className="py-3 pr-3 tabular-nums">{e.auc?.toFixed(3)}<div className="text-xs text-ink-3">{e.auc_ci?.map((v) => v.toFixed(3)).join("–")}</div></td>
-                  <td className="py-3 pr-3 tabular-nums">{e.at_threshold && pct(e.at_threshold.sensitivity, 1)}<div className="text-xs text-ink-3">{ci(e.at_threshold?.sensitivity_ci)}</div></td>
-                  <td className="py-3 pr-3 tabular-nums">{e.at_threshold && pct(e.at_threshold.specificity, 1)}<div className="text-xs text-ink-3">{ci(e.at_threshold?.specificity_ci)}</div></td>
-                  <td className="py-3 pr-3 tabular-nums">{e.spec_at_90_sens != null ? pct(e.spec_at_90_sens, 1) : "–"}</td>
-                  <td className="py-3">
-                    <span className={`pill ${e.at_threshold?.meets_who_minimal ? "bg-green-soft text-green" : "bg-red-soft text-red"}`}>
-                      {e.at_threshold?.meets_who_minimal ? "Meets" : "Below"}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-              {rule?.at_threshold && (
-                <tr className="border-t border-line">
-                  <td className="py-3 pr-3"><div className="font-medium">{rule.label}</div><div className="text-xs text-ink-3">n={rule.n} · binary rule</div></td>
-                  <td className="py-3 pr-3 text-ink-3">–</td>
-                  <td className="py-3 pr-3 tabular-nums">{pct(rule.at_threshold.sensitivity, 1)}<div className="text-xs text-ink-3">{ci(rule.at_threshold.sensitivity_ci)}</div></td>
-                  <td className="py-3 pr-3 tabular-nums">{pct(rule.at_threshold.specificity, 1)}<div className="text-xs text-ink-3">{ci(rule.at_threshold.specificity_ci)}</div></td>
-                  <td className="py-3 pr-3">–</td>
-                  <td className="py-3"><span className={`pill ${rule.at_threshold.meets_who_minimal ? "bg-green-soft text-green" : "bg-red-soft text-red"}`}>{rule.at_threshold.meets_who_minimal ? "Meets" : "Below"}</span></td>
-                </tr>
+              <VStack gap={4}>
+                <SectionHeading
+                  title="TB on chest X-ray"
+                  hint={`Every engine scored on the same ${ts?.n} held-out chest X-rays (${ts?.tb} with TB) that no CarePlix component was trained or tuned on. Source: ${ts?.source}.`}
+                />
+                <EnginesTable rows={view.rows} rule={view.ruleRow} />
+                <Text type="supporting" color="secondary">
+                  WHO target product profile for a TB triage test: minimal sensitivity ≥{pct(view.who.minimal.sensitivity)} with
+                  specificity ≥{pct(view.who.minimal.specificity)}; optimal ≥{pct(view.who.optimal.sensitivity)} / ≥{pct(view.who.optimal.specificity)}.
+                  Confidence intervals: bootstrap (AUC) and Wilson (sensitivity, specificity).
+                </Text>
+                <Grid columns={{ minWidth: 360, max: 2 }} gap={4} align="start">
+                  <Card padding={5}>
+                    <VStack gap={3}>
+                      <Heading level={3}>ROC curves</Heading>
+                      <RocChart curves={view.curves} target={view.who.minimal} selected={selected} onSelect={setSelected}
+                        rule={view.ruleRow?.at ? { label: view.ruleRow.label, point: [1 - view.ruleRow.at.specificity, view.ruleRow.at.sensitivity] } : undefined} />
+                    </VStack>
+                  </Card>
+                  <Card padding={5}>
+                    <VStack gap={3}>
+                      <Heading level={3}>Targets and test set</Heading>
+                      <MetadataList columns="single" label={{ position: "start", width: 160 }}>
+                        <MetadataListItem label="WHO minimal">
+                          <Text type="body">Sensitivity ≥{pct(view.who.minimal.sensitivity)}, specificity ≥{pct(view.who.minimal.specificity)}</Text>
+                        </MetadataListItem>
+                        <MetadataListItem label="WHO optimal">
+                          <Text type="body">Sensitivity ≥{pct(view.who.optimal.sensitivity)}, specificity ≥{pct(view.who.optimal.specificity)}</Text>
+                        </MetadataListItem>
+                        <MetadataListItem label="Test set">
+                          <Text type="body">{ts?.n} chest X-rays, {ts?.tb} with TB</Text>
+                        </MetadataListItem>
+                        {ts?.sites && (
+                          <MetadataListItem label="Sites">
+                            <Text type="body">
+                              {Object.entries(ts.sites as Record<string, number>).map(([k, v]) => `${k[0].toUpperCase()}${k.slice(1)} ${v}`).join(", ")}
+                            </Text>
+                          </MetadataListItem>
+                        )}
+                        {d.split && (
+                          <MetadataListItem label="Split">
+                            <Text type="body">{d.split.dev} development, {d.split.test} test (seed {d.split.seed})</Text>
+                          </MetadataListItem>
+                        )}
+                        <MetadataListItem label="Source"><Text type="body">{ts?.source}</Text></MetadataListItem>
+                        <MetadataListItem label="Generated">
+                          <Timestamp value={d.generated_at} format="date_time" type="body" color="primary" />
+                        </MetadataListItem>
+                      </MetadataList>
+                    </VStack>
+                  </Card>
+                </Grid>
+              </VStack>
+
+              {view.heads.length > 0 && (
+                <VStack gap={4}>
+                  <SectionHeading
+                    title="TB head candidates at both operating points"
+                    hint="Standard = threshold for ≥90% sensitivity on development data. High-sensitivity = ≥95% on development data, the point the engine uses for triage (declared before MedSigLIP results existed; post-hoc for heads already evaluated). External = trained on Shenzhen only, tested on Montgomery (a different country and scanner)."
+                  />
+                  <Grid columns={{ minWidth: 440, max: 3 }} gap={4}>
+                    {view.heads.map((e) => <HeadCard key={e.version ?? e.label} e={e} />)}
+                  </Grid>
+                </VStack>
               )}
-            </tbody>
-          </table>
-          <p className="mt-4 text-xs text-ink-3">
-            WHO target product profile for a TB triage test: minimal sensitivity ≥90% with specificity ≥70%; optimal ≥95% / ≥80%.
-            Confidence intervals: bootstrap (AUC) and Wilson (sensitivity, specificity).
-          </p>
-        </div>
-      </div>
 
-      {d.benchmarks && Object.keys(d.benchmarks).length > 0 && <Modules benchmarks={d.benchmarks} />}
-
-      <h2 className="mt-10 text-2xl font-semibold tracking-tight">TB head candidates · both operating points</h2>
-      <p className="mt-1 max-w-3xl text-sm text-ink-2">
-        Standard = threshold for ≥90% sensitivity on development data. High-sensitivity = ≥95% on development data, the
-        point the engine uses for triage (declared before MedSigLIP results existed; post-hoc for heads already evaluated).
-        External = trained on Shenzhen only, tested on Montgomery (a different country and scanner).
-      </p>
-      <div className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-2">
-        {heads.map(([k, e]: [string, Json]) => {
-          const hs = e.high_sensitivity, ext = e.external, exh = e.external_high_sensitivity;
-          const cell = (t: Json) => `${pct(t.sensitivity, 1)} / ${pct(t.specificity, 1)}`;
-          return (
-            <div key={k} className="card p-6">
-              <div className="flex items-baseline justify-between">
-                <h3 className="font-semibold">{e.label}</h3>
-                <span className="text-xs text-ink-3">{e.version}</span>
-              </div>
-              <table className="mt-3 w-full text-sm">
-                <thead><tr className="text-left text-xs text-ink-3"><th className="py-1.5 font-medium" /><th className="py-1.5 font-medium">AUC</th><th className="py-1.5 font-medium">Sens / spec (standard)</th><th className="py-1.5 font-medium">Sens / spec (high-sens)</th></tr></thead>
-                <tbody>
-                  <tr className="border-t border-line"><td className="py-2 text-ink-3">Held-out test (n={e.n})</td><td className="py-2 tabular-nums">{e.auc.toFixed(3)}</td><td className="py-2 tabular-nums">{cell(e.at_threshold)}</td><td className="py-2 tabular-nums">{cell(hs)}</td></tr>
-                  <tr className="border-t border-line"><td className="py-2 text-ink-3">New hospital (n={ext.n})</td><td className={`py-2 tabular-nums ${ext.auc < 0.85 ? "font-semibold text-red" : ""}`}>{ext.auc.toFixed(3)}</td><td className="py-2 tabular-nums">{cell(ext.at_threshold)}</td><td className="py-2 tabular-nums">{cell(exh)}</td></tr>
-                </tbody>
-              </table>
-              <p className="mt-3 text-xs text-ink-3">
-                High-sensitivity point {e.high_sensitivity_prespecified ? "pre-specified" : "chosen after this head's standard-point results were seen (post-hoc)"}.
-                {e.calibration ? ` Brier ${e.calibration.brier.toFixed(3)}, ECE ${e.calibration.ece.toFixed(3)}.` : ""}
-                {ext.auc < 0.85 ? " Fails the external-site check: likely learned scanner or site shortcuts." : ""}
-              </p>
-            </div>
-          );
-        })}
-      </div>
-    </div>
+              {view.benchmarks.length > 0 && (
+                <VStack gap={4}>
+                  <SectionHeading
+                    title="Modules beyond TB, against Qure.ai where published"
+                    hint="Each module scored on a public benchmark the models were not trained on. Qure.ai figures are as they published them; where Qure published none, we say so. Research testing only."
+                  />
+                  <ModuleBenchmarks benchmarks={d.benchmarks} />
+                </VStack>
+              )}
+            </VStack>
+          )}
+        </LayoutContent>
+      }
+    />
   );
 }

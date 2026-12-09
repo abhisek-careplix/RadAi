@@ -2,8 +2,9 @@ import { Suspense } from "react";
 import StudyView from "./StudyView";
 
 export default function Page() {
+  // StudyView shows its own skeleton while the study loads
   return (
-    <Suspense fallback={<div className="p-10 text-center text-ink-3">Loading study…</div>}>
+    <Suspense fallback={null}>
       <StudyView />
     </Suspense>
   );

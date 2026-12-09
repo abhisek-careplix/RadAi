@@ -1,9 +1,10 @@
 import { Suspense } from "react";
-import ScreeningRecord from "./ScreeningRecord";
+import ScreeningRecord, { RecordLoading } from "./ScreeningRecord";
 
+// Next 16 (cacheComponents): the record reads the route params on the client, so it renders inside Suspense.
 export default function Page() {
   return (
-    <Suspense fallback={<div className="p-10 text-center text-ink-3">Loading…</div>}>
+    <Suspense fallback={<RecordLoading />}>
       <ScreeningRecord />
     </Suspense>
   );

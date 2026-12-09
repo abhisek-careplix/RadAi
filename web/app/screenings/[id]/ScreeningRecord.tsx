@@ -1,11 +1,99 @@
 "use client";
 
-import Link from "next/link";
+/**
+ * One screening's record (Astryx `detail-page`): the decision and why, the cough result, the linked chest X-ray,
+ * the answers recorded and the audit log. Frame: header (back link, reference, who and when) | sections in the
+ * order the screening happened | a details panel, beside the sections on wide screens and below them at 1024 px.
+ */
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Card } from "@astryxdesign/core/Card";
+import { Icon } from "@astryxdesign/core/Icon";
+import { HStack, Layout, LayoutContent, LayoutHeader, LayoutPanel, Section, StackItem, VStack } from "@astryxdesign/core/Layout";
+import { Link } from "@astryxdesign/core/Link";
+import { List, ListItem } from "@astryxdesign/core/List";
+import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { StatusDot } from "@astryxdesign/core/StatusDot";
+import { Heading, Text } from "@astryxdesign/core/Text";
+import { Thumbnail } from "@astryxdesign/core/Thumbnail";
+import { Timestamp } from "@astryxdesign/core/Timestamp";
+import { Token } from "@astryxdesign/core/Token";
+import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { CoughSummary } from "@/components/screening";
-import { Priority, Section } from "@/components/ui";
-import { ago, api, type Json, type Screening } from "@/lib/api";
+import { ago, api, type Json, type Screening, type Study } from "@/lib/api";
+import { thumb } from "@/lib/studies";
+
+const XRAY_FILES = ".dcm,.dicom,image/png,image/jpeg,application/dicom";
+
+/** Where the linked X-ray stands: a dot and a word, never the colour alone. */
+function priority(st: Study): { label: string; variant: "accent" | "error" | "warning" | "neutral" | "success"; isPulsing?: boolean } {
+  if (st.status === "queued" || st.status === "running") return { label: "Analysing", variant: "accent", isPulsing: true };
+  if (st.status === "failed") return { label: "Failed", variant: "error" };
+  if (!st.triage) return { label: "New", variant: "neutral" };
+  if (st.triage.priority === "review first") return { label: "Review first", variant: "error" };
+  if (st.triage.priority === "check image") return { label: "Check image", variant: "warning" };
+  return { label: "Routine", variant: "success" };
+}
+
+/** "screening_created" -> "Screening created". */
+const sentence = (kind: string) => kind.charAt(0).toUpperCase() + kind.slice(1).replace(/_/g, " ");
+
+function Back() {
+  return (
+    <Link href="/screenings" color="secondary">
+      <HStack gap={1} vAlign="center">
+        <Icon icon="chevronLeft" size="sm" color="inherit" />
+        Screenings
+      </HStack>
+    </Link>
+  );
+}
+
+/** The record's shape while it loads; also the page's Suspense fallback. */
+export function RecordLoading() {
+  return (
+    <Layout
+      height="fill"
+      contentWidth={1000}
+      defaultHasDividers
+      header={
+        <LayoutHeader hasDivider padding={4}>
+          <VStack gap={2}>
+            <Back />
+            <Skeleton height={32} width={220} />
+            <Skeleton height={16} width={320} index={1} />
+          </VStack>
+        </LayoutHeader>
+      }
+      content={
+        <LayoutContent role="main" label="Loading the screening">
+          <VStack gap={4}>
+            {[0, 1, 2].map((i) => <Skeleton key={i} height={i ? 120 : 200} index={i} />)}
+          </VStack>
+        </LayoutContent>
+      }
+    />
+  );
+}
+
+function Details({ s }: { s: Screening }) {
+  return (
+    <MetadataList columns="single" label={{ position: "start", width: 112 }}>
+      <MetadataListItem label="Reference"><Text>{s.person_ref || "Not recorded"}</Text></MetadataListItem>
+      <MetadataListItem label="Age"><Text>{s.intake.age ?? "?"} years</Text></MetadataListItem>
+      <MetadataListItem label="Sex"><Text>{s.intake.sex || "Not recorded"}</Text></MetadataListItem>
+      <MetadataListItem label="Site"><Text>{s.site || "No site"}</Text></MetadataListItem>
+      <MetadataListItem label="Health worker"><Text>{s.collected_by || "Unknown worker"}</Text></MetadataListItem>
+      <MetadataListItem label="Screened"><Timestamp value={s.created_at} format="date_time" color="primary" type="body" /></MetadataListItem>
+      <MetadataListItem label="Updated"><Timestamp value={s.updated_at} format="date_time" color="primary" type="body" /></MetadataListItem>
+      <MetadataListItem label="Engine"><Text>{s.result.audit?.engine_version ?? "–"} · {s.result.audit?.mode ?? "–"}</Text></MetadataListItem>
+      <MetadataListItem label="Screening ID"><Text>{s.id}</Text></MetadataListItem>
+    </MetadataList>
+  );
+}
 
 export default function ScreeningRecord() {
   const { id } = useParams<{ id: string }>();
@@ -14,6 +102,7 @@ export default function ScreeningRecord() {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const xray = useRef<HTMLInputElement>(null);
+  const isNarrow = useMediaQuery("(max-width: 1024px)", true);
 
   useEffect(() => {
     api.screening(id).then(setS).catch((e) => setErr(e.message));
@@ -23,6 +112,7 @@ export default function ScreeningRecord() {
   async function addXray(files: FileList | null) {
     if (!files?.length) return;
     setBusy(true);
+    setErr("");
     try {
       setS(await api.screeningXray(id, files[0]));
       setAudit(await api.screeningAudit(id));
@@ -33,80 +123,170 @@ export default function ScreeningRecord() {
     }
   }
 
-  if (err) return <div className="rounded-2xl bg-red-soft p-4 text-red">{err}</div>;
-  if (!s) return <div className="p-10 text-center text-ink-3">Loading…</div>;
+  if (!s && err) {
+    return (
+      <Layout
+        height="fill"
+        contentWidth={1000}
+        content={
+          <LayoutContent role="main">
+            <VStack gap={4}>
+              <Back />
+              <Banner status="error" title="Could not open this screening" description={`${err}. Go back to the list and open it again.`} />
+            </VStack>
+          </LayoutContent>
+        }
+      />
+    );
+  }
+  if (!s) return <RecordLoading />;
+
   const r = s.result;
   const st = s.study;
+  const isXray = r.decision === "xray";
+  const p = st ? priority(st) : null;
 
   return (
-    <div className="mx-auto max-w-[760px]">
-      <Link href="/screenings" className="text-sm text-accent">‹ Screenings</Link>
-      <h1 className="mt-2 text-[34px] font-semibold tracking-[-0.03em]">{s.person_ref || "Screening"}</h1>
-      <p className="text-[15px] text-ink-2">
-        {s.intake.age ?? "?"} years · {s.intake.sex || "sex not recorded"} · {s.site || "no site"} · {s.collected_by || "unknown worker"} · {ago(s.created_at)}
-      </p>
+    <Layout
+      height="fill"
+      contentWidth={1000}
+      defaultHasDividers
+      header={
+        <LayoutHeader hasDivider padding={4}>
+          <VStack gap={1}>
+            <Back />
+            <HStack gap={3} vAlign="center" wrap="wrap">
+              <Heading level={1} maxLines={1}>{s.person_ref || "Screening"}</Heading>
+              <Token color={isXray ? "blue" : "green"} label={isXray ? "X-ray suggested" : "No X-ray suggested"} />
+            </HStack>
+            <Text color="secondary">
+              {s.intake.age ?? "?"} years · {s.intake.sex || "sex not recorded"} · {s.site || "no site"} ·{" "}
+              {s.collected_by || "unknown worker"} · {ago(s.created_at)}
+            </Text>
+          </VStack>
+        </LayoutHeader>
+      }
+      content={
+        <LayoutContent role="main">
+          <VStack gap={4}>
+            {err && <Banner status="error" title="Could not add the X-ray" description={`${err}. Try the file again.`} />}
 
-      <div className="card mt-6 p-6">
-        <Section title="Step 1 · Screen" aside={`Engine ${r.audit?.engine_version ?? ""}`}>
-          <div className={`rounded-2xl p-4 ${r.decision === "xray" ? "bg-accent-soft" : "bg-green-soft"}`}>
-            <div className="text-[19px] font-semibold">{r.headline}</div>
-            <ul className="mt-1 text-sm text-ink-2">{r.reasons.map((x) => <li key={x}>{x}</li>)}</ul>
-            <p className="mt-2 text-sm text-ink-2">{r.advice}</p>
-          </div>
-          <CoughSummary s={s} />
-          {s.has_audio && (
-            <audio className="mt-3 w-full" controls preload="none" src={`/api/screenings/${s.id}/cough-audio`} />
-          )}
-          {r.notes.length > 0 && <ul className="mt-3 space-y-1 text-xs text-ink-3">{r.notes.map((n) => <li key={n}>{n}</li>)}</ul>}
-        </Section>
+            <Section>
+              <VStack gap={4}>
+                <HStack gap={2} vAlign="center" wrap="wrap">
+                  <StackItem size="fill"><Heading level={2}>Step 1 · Screen</Heading></StackItem>
+                  <Text type="supporting" color="secondary">Engine {r.audit?.engine_version ?? ""}</Text>
+                </HStack>
+                <Card variant={isXray ? "blue" : "green"} padding={4}>
+                  <VStack gap={2}>
+                    <Heading level={3}>{r.headline}</Heading>
+                    {r.reasons.length > 0 && (
+                      <List density="compact" listStyle="disc">
+                        {r.reasons.map((x) => <ListItem key={x} label={<Text>{x}</Text>} />)}
+                      </List>
+                    )}
+                    <Text>{r.advice}</Text>
+                  </VStack>
+                </Card>
+                <CoughSummary s={s} />
+                {s.has_audio && (
+                  <VStack gap={1}>
+                    <Text type="label">Cough recording</Text>
+                    {/* native player: there is no Astryx audio component */}
+                    <audio controls preload="none" src={`/api/screenings/${s.id}/cough-audio`} />
+                  </VStack>
+                )}
+                {r.notes.length > 0 && (
+                  <VStack gap={1}>{r.notes.map((n) => <Text key={n} type="supporting" color="secondary">{n}</Text>)}</VStack>
+                )}
+              </VStack>
+            </Section>
 
-        <Section title="Step 2 · Chest X-ray">
-          {st ? (
-            <Link href={`/studies/${st.id}`} className="flex items-center justify-between rounded-2xl bg-bg p-4 hover:bg-line">
-              <div>
-                <div className="font-medium">{st.label}</div>
-                <div className="text-xs text-ink-3">{ago(st.created_at)} · {st.tb ? `TB score ${st.tb.score.toFixed(2)} (${st.tb.call})` : "reading…"}</div>
-              </div>
-              <Priority triage={st.triage} status={st.status} />
-            </Link>
-          ) : (
-            <div className="rounded-2xl bg-bg p-4 text-sm text-ink-2">
-              {r.decision === "xray" ? "X-ray suggested and not done yet." : "No X-ray suggested."}
-              <button className="btn btn-quiet ml-3" disabled={busy} onClick={() => xray.current?.click()}>
-                {busy ? "Uploading…" : "Add X-ray"}
-              </button>
-              <input ref={xray} type="file" hidden accept=".dcm,.dicom,image/png,image/jpeg,application/dicom" onChange={(e) => addXray(e.target.files)} />
-            </div>
-          )}
-        </Section>
+            <Section>
+              <VStack gap={3}>
+                <Heading level={2}>Step 2 · Chest X-ray</Heading>
+                {st && p ? (
+                  <List hasDividers edge="outset">
+                    <ListItem
+                      href={`/studies/${st.id}`}
+                      label={st.label}
+                      description={`${ago(st.created_at)} · ${st.tb ? `TB score ${st.tb.score.toFixed(2)} (${st.tb.call})` : "reading…"}`}
+                      startContent={<Thumbnail src={thumb(st.id, 128)} alt="Chest X-ray" label={st.label} />}
+                      endContent={
+                        <HStack gap={2} vAlign="center">
+                          <StatusDot variant={p.variant} label={p.label} isPulsing={p.isPulsing} />
+                          <Text>{p.label}</Text>
+                        </HStack>
+                      }
+                    />
+                  </List>
+                ) : (
+                  <HStack gap={3} vAlign="center" wrap="wrap">
+                    <StackItem size="fill">
+                      <Text color="secondary">{isXray ? "X-ray suggested and not done yet." : "No X-ray suggested."}</Text>
+                    </StackItem>
+                    <Button label={busy ? "Uploading…" : "Add X-ray"} variant={isXray ? "primary" : "secondary"} size="lg"
+                      icon={<Icon icon="upload" />} isLoading={busy} onClick={() => xray.current?.click()} />
+                    {/* the native file picker: a hidden input the button opens */}
+                    <input ref={xray} type="file" hidden accept={XRAY_FILES} onChange={(e) => addXray(e.target.files)} />
+                  </HStack>
+                )}
+              </VStack>
+            </Section>
 
-        <Section title="Answers recorded">
-          <div className="grid grid-cols-2 gap-2 text-sm">
-            <div className="rounded-2xl bg-bg p-3">
-              <div className="text-xs text-ink-3">Symptoms</div>
-              <div className="mt-1">{r.symptoms_present.length ? r.symptoms_present.join(", ") : "None"}</div>
-              {s.intake.symptoms.cough_weeks ? <div className="text-xs text-ink-3">Cough {String(s.intake.symptoms.cough_weeks)} weeks</div> : null}
-            </div>
-            <div className="rounded-2xl bg-bg p-3">
-              <div className="text-xs text-ink-3">Risk groups</div>
-              <div className="mt-1">{r.risk_groups.length ? r.risk_groups.join(", ") : "None"}</div>
-            </div>
-          </div>
-        </Section>
+            <Section>
+              <VStack gap={3}>
+                <Heading level={2}>Answers recorded</Heading>
+                <MetadataList columns="single" label={{ position: "start", width: 112 }}>
+                  <MetadataListItem label="Symptoms">
+                    <Text>{r.symptoms_present.length ? r.symptoms_present.join(", ") : "None"}</Text>
+                  </MetadataListItem>
+                  {s.intake.symptoms.cough_weeks ? (
+                    <MetadataListItem label="Cough"><Text>{String(s.intake.symptoms.cough_weeks)} weeks</Text></MetadataListItem>
+                  ) : null}
+                  <MetadataListItem label="Risk groups">
+                    <Text>{r.risk_groups.length ? r.risk_groups.join(", ") : "None"}</Text>
+                  </MetadataListItem>
+                </MetadataList>
+              </VStack>
+            </Section>
 
-        <Section title="Audit log">
-          <ul className="space-y-1.5 text-xs">
-            {audit.map((e, i) => (
-              <li key={i} className="flex gap-3">
-                <span className="w-36 shrink-0 tabular-nums text-ink-3">{new Date(e.at).toLocaleString()}</span>
-                <span className="font-medium">{String(e.kind).replace(/_/g, " ")}</span>
-                <span className="truncate text-ink-3">{e.actor}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-2 text-xs text-ink-3">Rules: {r.audit?.rules}</p>
-        </Section>
-      </div>
-    </div>
+            <Section>
+              <VStack gap={3}>
+                <Heading level={2}>Audit log</Heading>
+                {audit.length ? (
+                  <List density="compact" hasDividers edge="outset">
+                    {audit.map((e, i) => (
+                      <ListItem key={i} label={sentence(String(e.kind))} description={e.actor}
+                        endContent={<Timestamp value={e.at} format="date_time" hasTooltip={false} />} />
+                    ))}
+                  </List>
+                ) : (
+                  <Text type="supporting" color="secondary">No audit entries yet.</Text>
+                )}
+                <Text type="supporting" color="secondary">Rules: {r.audit?.rules}</Text>
+              </VStack>
+            </Section>
+
+            {isNarrow && (
+              <Section>
+                <VStack gap={3}>
+                  <Heading level={2}>Details</Heading>
+                  <Details s={s} />
+                </VStack>
+              </Section>
+            )}
+          </VStack>
+        </LayoutContent>
+      }
+      end={isNarrow ? undefined : (
+        <LayoutPanel width={320} padding={4} role="complementary" label="Screening details">
+          <VStack gap={3}>
+            <Heading level={2}>Details</Heading>
+            <Details s={s} />
+          </VStack>
+        </LayoutPanel>
+      )}
+    />
   );
 }

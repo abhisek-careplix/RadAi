@@ -1,546 +1,287 @@
 "use client";
 
-import Link from "next/link";
-import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+/**
+ * Study (Astryx `detail-page`): the header names the study, its priority and its actions, with previous and next in
+ * worklist reading order; the image fills the page on black; a resizable panel holds Summary, Findings, Models,
+ * Report and Activity. At 1024 px and below the panel stacks under the image.
+ *
+ * Keys: J next study · K previous · H evidence map · R regions · I invert · + and − zoom · 0 reset view.
+ */
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { IconButton } from "@astryxdesign/core/IconButton";
+import { HStack, Layout, LayoutContent, LayoutHeader, LayoutPanel, StackItem, VStack } from "@astryxdesign/core/Layout";
+import { Link } from "@astryxdesign/core/Link";
+import { ResizeHandle, useResizable } from "@astryxdesign/core/Resizable";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { Spinner } from "@astryxdesign/core/Spinner";
+import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { Heading, Text } from "@astryxdesign/core/Text";
+import { Timestamp } from "@astryxdesign/core/Timestamp";
+import { useToast } from "@astryxdesign/core/Toast";
+import { Token } from "@astryxdesign/core/Token";
+import { useMediaQuery } from "@astryxdesign/core/hooks";
+import { ArrowLeft, ChevronDown, ChevronUp, ExternalLink, FileSearch, RefreshCw, Upload } from "lucide-react";
+import { Audit } from "@/components/audit";
+import { CxrFindings, CxrSummary, ModelPanel } from "@/components/cxr";
+import { ImportDialog } from "@/components/import-dialog";
 import { ModuleSummary } from "@/components/module";
-import { useMe } from "@/lib/me";
-import { Bar, EngineBadge, Priority, Section } from "@/components/ui";
-import { api, type Json, type Measured, type ModuleFinding, type Study } from "@/lib/api";
+import { ReportEditor } from "@/components/report";
+import { Priority } from "@/components/ui";
+import { DEFAULT_VIEW, Viewer, ViewerToolbar, ZOOM, type View } from "@/components/viewer";
+import { api, type Study } from "@/lib/api";
+import { exam, needsSeries, readingOrder } from "@/lib/studies";
 
-const ENGINE_NAMES: Record<string, string> = {
-  medsiglip: "MedSigLIP", "rad-dino": "RAD-DINO", torchxrayvision: "TorchXRayVision",
-  "tb-head-medsiglip": "TB head · MedSigLIP", "tb-head-raddino": "TB head · RAD-DINO", "tb-head-xrv": "TB head · XRV",
-  "medgemma-2-26b": "MedGemma 2 26B", "medgemma-2-e4b": "MedGemma 2 E4B", gemini: "Gemini (independent reader)",
+type TabKey = "summary" | "findings" | "models" | "report" | "activity";
+const TAB_LABEL: Record<TabKey, string> = {
+  summary: "Summary", findings: "Findings", models: "Models", report: "Report", activity: "Activity",
 };
 
-type Tab = "summary" | "panel" | "findings" | "report" | "engines";
+const styles: Record<string, CSSProperties> = {
+  fill: { height: "100%", minHeight: 0 },
+  tabs: { paddingInline: "var(--spacing-4)" },
+  scroll: { overflowY: "auto", minHeight: 0 },
+  body: { padding: "var(--spacing-4)" },
+  waiting: { padding: "var(--spacing-10) var(--spacing-4)" },
+};
 
-export default function StudyView() {
-  const { id } = useParams<{ id: string }>();
+function useStudy(id: string) {
   const [study, setStudy] = useState<Study | null>(null);
   const [err, setErr] = useState("");
-  const [tab, setTab] = useState<Tab>("summary");
-  const [heat, setHeat] = useState(true);
-  const [boxes, setBoxes] = useState(true);
-  const [zoom, setZoom] = useState(1);
-  const [contrast, setContrast] = useState(100);
-  const [bright, setBright] = useState(100);
-  const [invert, setInvert] = useState(false);
-  const [draft, setDraft] = useState<string | null>(null);
-  const [reviewer, setReviewer] = useState("");
-  const [saving, setSaving] = useState("");
-  const me = useMe();
-  const signer = me.email || reviewer;
-
-  const load = useCallback(() => {
-    api.study(id).then((s) => { setStudy(s); setErr(""); }).catch((e) => setErr(e.message));
-  }, [id]);
-
-  const status = study?.analysis?.status;
+  const load = useCallback(() => api.study(id).then((s) => { setStudy(s); setErr(""); }).catch((e) => setErr(e.message)), [id]);
+  const status = study?.analysis?.status ?? study?.status;
   const panelBusy = Object.values(study?.analysis?.result?.panel || {}).some((p) => p.status === "running");
+  const busy = status === "queued" || status === "running" || panelBusy;
   useEffect(() => {
     load();
-  }, [load]);
-  useEffect(() => {
-    if (status !== "queued" && status !== "running" && !panelBusy) return;
+    if (!busy) return;
     const t = setInterval(load, 2000);
     return () => clearInterval(t);
-  }, [status, panelBusy, load]);
+  }, [load, busy]);
+  return { study, setStudy, err, load };
+}
 
-  if (err) return <div className="rounded-2xl bg-red-soft p-4 text-red">{err}</div>;
-  if (!study) return <div className="p-10 text-center text-ink-3">Loading study…</div>;
+/** Where this study sits in the worklist's reading order, for previous and next. */
+function useOrder(id: string) {
+  const [order, setOrder] = useState<Study[]>([]);
+  useEffect(() => { api.studies().then((all) => setOrder(readingOrder(all))).catch(() => {}); }, []);
+  const i = order.findIndex((s) => s.id === id);
+  return {
+    prev: i > 0 ? order[i - 1] : null,
+    next: i >= 0 && i < order.length - 1 ? order[i + 1] : null,
+    index: i, total: order.length,
+  };
+}
 
+function Insight({ study, tab, setTab, load, setStudy, next, onImport, onRerun }: {
+  study: Study; tab: TabKey; setTab: (t: TabKey) => void; load: () => void; setStudy: (s: Study) => void;
+  next: Study | null; onImport: () => void; onRerun: () => void;
+}) {
   const a = study.analysis;
-  const r = a?.result;
-  const running = status === "queued" || status === "running";
+  const running = !a || a.status === "queued" || a.status === "running";
   const isCxr = !study.module || study.module === "chest_xray";
-  const tabs: Tab[] = isCxr ? ["summary", "panel", "findings", "report", "engines"] : ["summary", "report", "engines"];
-  const text = draft ?? study.report?.text ?? "";
+  const tabs: TabKey[] = isCxr ? ["summary", "findings", "models", "report", "activity"] : ["summary", "report", "activity"];
+  const current = tabs.includes(tab) ? tab : "summary";
 
-  async function save(state: "draft" | "reviewed") {
-    setSaving("Saving…");
+  let body: React.ReactNode;
+  if (current === "activity") body = <Audit study={study} />;
+  else if (running) {
+    body = (
+      <VStack gap={3} hAlign="center" style={styles.waiting}>
+        <Spinner size="lg" />
+        <Text type="label">AI engines are reading this study</Text>
+        <Text type="supporting" color="secondary">The CarePlix Engine routes it through its validated models. Results appear here on their own.</Text>
+      </VStack>
+    );
+  } else if (a!.status === "failed") {
+    body = (
+      <Banner status="error" title="Analysis failed" description={a!.error || "The engine stopped before it finished."}
+        endContent={<Button size="sm" label="Re-run AI" onClick={onRerun} />} />
+    );
+  } else if (current === "summary") body = isCxr ? <CxrSummary study={study} /> : <ModuleSummary study={study} />;
+  else if (current === "findings") body = <CxrFindings study={study} />;
+  else if (current === "models") body = <ModelPanel study={study} reload={load} />;
+  else body = <ReportEditor study={study} onSaved={setStudy} next={next} />;
+
+  return (
+    <VStack gap={0} style={styles.fill}>
+      <VStack style={styles.tabs}>
+        <TabList value={current} onChange={(v) => setTab(v as TabKey)} hasDivider layout="fill" size="sm">
+          {tabs.map((t) => <Tab key={t} value={t} label={TAB_LABEL[t]} />)}
+        </TabList>
+      </VStack>
+      <StackItem size="fill" style={styles.scroll}>
+        <VStack gap={4} style={styles.body}>
+          {needsSeries(study) && current === "summary" && (
+            <Banner status="warning" collapsible={false} title="Upload the whole series"
+              description="This CT has too few images for the AI to read. Import the series as a zip or all of its DICOM files."
+              endContent={<Button size="sm" variant="primary" label="Import series" icon={<Upload size={14} aria-hidden />} onClick={onImport} />} />
+          )}
+          {body}
+        </VStack>
+      </StackItem>
+    </VStack>
+  );
+}
+
+function StudyPage({ id }: { id: string }) {
+  const router = useRouter();
+  const showToast = useToast();
+  const { study, setStudy, err, load } = useStudy(id);
+  const order = useOrder(id);
+  const [tab, setTab] = useState<TabKey>("summary");
+  const [view, setView] = useState<View>(DEFAULT_VIEW);
+  const [importing, setImporting] = useState(false);
+  const isNarrow = useMediaQuery("(max-width: 1024px)");
+  const panel = useResizable({ defaultSize: 460, minSize: 360, maxSize: 680 });
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const t = e.target as HTMLElement;
+      if (importing || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (/INPUT|TEXTAREA|SELECT/.test(t.tagName) || t.isContentEditable || t.getAttribute("role") === "slider") return;
+      const k = e.key.toLowerCase();
+      if (k === "j" && order.next) router.push(`/studies/${order.next.id}`);
+      else if (k === "k" && order.prev) router.push(`/studies/${order.prev.id}`);
+      else if (k === "h") setView((v) => ({ ...v, heat: !v.heat }));
+      else if (k === "r") setView((v) => ({ ...v, boxes: !v.boxes }));
+      else if (k === "i") setView((v) => ({ ...v, invert: !v.invert }));
+      else if (k === "+" || k === "=") setView((v) => ({ ...v, zoom: Math.min(ZOOM.max, v.zoom + ZOOM.step) }));
+      else if (k === "-") setView((v) => ({ ...v, zoom: Math.max(ZOOM.min, v.zoom - ZOOM.step) }));
+      else if (k === "0") setView((v) => ({ ...DEFAULT_VIEW, heat: v.heat, boxes: v.boxes }));
+      else return;
+      e.preventDefault();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [order.next, order.prev, router, importing]);
+
+  async function rerun() {
     try {
-      const s = await api.saveReport(study!.id, { text, status: state, reviewer: signer });
-      setStudy(s);
-      setDraft(null);
-      setSaving(state === "reviewed" ? "Marked reviewed" : "Draft saved");
+      await api.reanalyze(id);
+      showToast({ body: "Analysis started again", uniqueID: `rerun-${id}` });
+      load();
     } catch (e) {
-      setSaving((e as Error).message);
+      showToast({ body: `Could not re-run: ${(e as Error).message}`, uniqueID: `rerun-${id}` });
     }
   }
 
-  async function rerun() {
-    await api.reanalyze(study!.id);
-    load();
+  if (err && !study) {
+    return (
+      <VStack hAlign="center" style={styles.waiting}>
+        <EmptyState icon={<FileSearch aria-hidden />} title="Study not available" description={err}
+          actions={<Button label="Back to worklist" variant="primary" href="/" />} />
+      </VStack>
+    );
   }
 
-  return (
-    <div>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <Link href="/" className="text-sm text-accent">‹ Worklist</Link>
-          <h1 className="mt-1 flex items-center gap-3 text-[32px] font-semibold tracking-[-0.025em]">
-            {study.label} <Priority triage={study.triage} status={study.status} />
-          </h1>
-          <p className="text-sm text-ink-3">
-            {study.id} · {({ chest_xray: "Chest X-ray", msk_xray: "Bone X-ray", head_ct: "Head CT", chest_ct: "Chest CT" } as Record<string, string>)[study.module || "chest_xray"]} · {study.source === "pacs" ? "Received from PACS" : "Uploaded"} ·{" "}
-            {new Date(study.created_at).toLocaleString()}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <a className="btn btn-quiet" href={study.ohif_url} target="_blank" rel="noreferrer">Open in OHIF ↗</a>
-          <button className="btn btn-quiet" onClick={rerun} disabled={running}>Re-run AI</button>
-        </div>
-      </div>
+  const running = study?.status === "queued" || study?.status === "running";
+  const signed = study?.report_status === "reviewed";
 
-      <div className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_420px]">
-        {/* Viewer */}
-        <div className="card overflow-hidden">
-          <div className="relative flex h-[min(78vh,860px)] items-center justify-center overflow-hidden bg-[var(--viewer)]">
-            <div
-              className="relative transition-transform duration-150"
-              style={{ transform: `scale(${zoom})`, maxHeight: "100%", maxWidth: "100%" }}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={`/api/studies/${study.id}/image`}
-                alt={isCxr ? "Chest radiograph" : "Study image"}
-                className="block max-h-[min(78vh,860px)] max-w-full select-none"
-                style={{ filter: `contrast(${contrast}%) brightness(${bright}%) invert(${invert ? 1 : 0})` }}
-                draggable={false}
-              />
-              {heat && a?.has_heatmap && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={`/api/analyses/${a.id}/heatmap`} alt="" className="pointer-events-none absolute inset-0 h-full w-full mix-blend-screen" />
-              )}
-              {boxes && r?.regions?.map((g, i) => (
-                <div
-                  key={i}
-                  className="pointer-events-none absolute rounded-md border-2 border-dashed border-[#ffd60a]"
-                  style={{ left: `${g.box[0] * 100}%`, top: `${g.box[1] * 100}%`, width: `${g.box[2] * 100}%`, height: `${g.box[3] * 100}%` }}
-                >
-                  <span className="absolute -top-6 left-0 whitespace-nowrap rounded-md bg-black/75 px-1.5 py-0.5 text-[11px] text-[#ffd60a]">
-                    {g.label}
-                  </span>
-                </div>
-              ))}
-            </div>
-            {running && (
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-5 text-sm text-white">
-                <div className="flex items-center gap-2"><span className="h-2 w-2 animate-pulse rounded-full bg-[#2997ff]" /> AI engines are reading this study…</div>
-              </div>
-            )}
-            <div className="absolute left-4 top-4 rounded-lg bg-black/60 px-2 py-1 text-[11px] text-white/80">
-              Research preview · Not diagnostic
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3 text-[13px]">
-            <Toggle on={heat} set={setHeat} label="Heatmap" disabled={!a?.has_heatmap} />
-            <Toggle on={boxes} set={setBoxes} label="Regions" disabled={!r?.regions?.length} />
-            <Toggle on={invert} set={setInvert} label="Invert" />
-            <span className="mx-1 h-5 w-px bg-line" />
-            <button className="rounded-full px-2.5 py-1 hover:bg-line" onClick={() => setZoom((z) => Math.max(1, z - 0.25))}>−</button>
-            <span className="w-12 text-center tabular-nums text-ink-2">{Math.round(zoom * 100)}%</span>
-            <button className="rounded-full px-2.5 py-1 hover:bg-line" onClick={() => setZoom((z) => Math.min(4, z + 0.25))}>+</button>
-            <label className="ml-auto flex items-center gap-2 text-ink-3">Contrast
-              <input type="range" min={50} max={200} value={contrast} onChange={(e) => setContrast(+e.target.value)} className="w-24 accent-[var(--accent)]" />
-            </label>
-            <label className="flex items-center gap-2 text-ink-3">Light
-              <input type="range" min={50} max={180} value={bright} onChange={(e) => setBright(+e.target.value)} className="w-24 accent-[var(--accent)]" />
-            </label>
-          </div>
-          {r?.heatmap_source && heat && (
-            <div className="border-t border-line px-4 py-2.5 text-xs text-ink-3">
-              Evidence map: {r.heatmap_source}. It shows where the model found its evidence, not a confirmed lesion outline.
-            </div>
-          )}
-        </div>
-
-        {/* Insight panel */}
-        <div className="card flex min-h-[600px] flex-col">
-          <div className="flex gap-1 border-b border-line p-2">
-            {tabs.map((t) => (
-              <button
-                key={t}
-                onClick={() => setTab(t)}
-                className={`flex-1 rounded-full px-3 py-1.5 text-[13px] font-medium capitalize ${tab === t ? "bg-ink text-card" : "text-ink-2 hover:bg-line"}`}
-              >
-                {t === "panel" ? "Models" : t}
-              </button>
-            ))}
-          </div>
-          <div className="flex-1 overflow-y-auto p-5">
-            {!a || running ? (
-              <div className="py-16 text-center text-ink-3">
-                <div className="mx-auto mb-4 h-8 w-8 animate-spin rounded-full border-2 border-line border-t-accent" />
-                CarePlix Engine is routing this study through its validated models…
-              </div>
-            ) : a.status === "failed" ? (
-              <div className="rounded-2xl bg-red-soft p-4 text-sm text-red">Analysis failed: {a.error}</div>
-            ) : tab === "summary" ? (
-              isCxr ? <Summary study={study} /> : <ModuleSummary study={study} />
-            ) : tab === "panel" ? (
-              <ModelPanel study={study} reload={load} />
-            ) : tab === "findings" ? (
-              <Findings study={study} />
-            ) : tab === "report" ? (
-              <div className="flex h-full flex-col">
-                <div className="mb-3 rounded-2xl bg-orange-soft px-4 py-3 text-xs text-orange">
-                  Drafted by MedGemma from the engine&apos;s verified findings only. Edit it, and only mark it reviewed after you have read the images yourself.
-                </div>
-                {r && r.unsupported?.length > 0 && (
-                  <div className="mb-3 rounded-2xl bg-red-soft px-4 py-3 text-xs text-red">
-                    <div className="font-semibold">Engine check: {r.unsupported.length} statement(s) not backed by verified findings</div>
-                    <ul className="mt-1 list-disc pl-4">{r.unsupported.map((u, i) => <li key={i}>“{u.sentence}” · {u.concept}</li>)}</ul>
-                  </div>
-                )}
-                <textarea
-                  value={text}
-                  onChange={(e) => setDraft(e.target.value)}
-                  className="min-h-[360px] flex-1 resize-y rounded-2xl border border-line bg-transparent p-4 font-mono text-[12.5px] leading-relaxed outline-none focus:border-accent"
-                  placeholder="No draft report was produced."
-                />
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  {me.email ? (
-                    <span className="min-w-0 flex-1 truncate px-1 text-sm text-ink-2">Signing as <span className="font-medium text-ink">{me.email}</span></span>
-                  ) : (
-                    <input
-                      value={reviewer}
-                      onChange={(e) => setReviewer(e.target.value)}
-                      placeholder="Reviewer name"
-                      className="min-w-0 flex-1 rounded-full border border-line bg-transparent px-4 py-2 text-sm outline-none focus:border-accent"
-                    />
-                  )}
-                  <button className="btn btn-quiet" onClick={() => save("draft")}>Save draft</button>
-                  <button className="btn btn-primary" onClick={() => save("reviewed")} disabled={!signer.trim()}>Mark reviewed</button>
-                </div>
-                <div className="mt-2 text-xs text-ink-3">
-                  {saving || (study.report ? `Status: ${study.report.status}${study.report.reviewer ? ` by ${study.report.reviewer}` : ""}` : "")}
-                </div>
-              </div>
+  const header = (
+    <LayoutHeader hasDivider>
+      <VStack gap={1}>
+        <Link href="/" color="secondary" type="supporting">
+          <HStack gap={1} vAlign="center"><ArrowLeft size={14} aria-hidden />Worklist</HStack>
+        </Link>
+        <HStack gap={3} vAlign="center" wrap="wrap">
+          <StackItem size="fill">
+            {study ? (
+              <VStack gap={1}>
+                <HStack gap={3} vAlign="center" wrap="wrap">
+                  <Heading level={1} maxLines={1}>{study.label}</Heading>
+                  <Priority triage={study.triage} status={study.status} />
+                  <Token size="sm" label={exam(study)} />
+                  {signed && <Token size="sm" color="green" label="Signed" />}
+                </HStack>
+                <HStack gap={1} vAlign="center" wrap="wrap">
+                  <Text type="supporting" color="secondary">
+                    {study.source === "pacs" ? "Received from PACS" : "Uploaded"} ·
+                  </Text>
+                  <Timestamp value={study.created_at} format="date_time" />
+                  <Text type="supporting" color="secondary">· {study.id}</Text>
+                </HStack>
+              </VStack>
             ) : (
-              <Engines study={study} />
+              <VStack gap={2}><Skeleton height={28} width={280} /><Skeleton height={16} width={360} /></VStack>
             )}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Toggle({ on, set, label, disabled }: { on: boolean; set: (v: boolean) => void; label: string; disabled?: boolean }) {
-  return (
-    <button
-      disabled={disabled}
-      onClick={() => set(!on)}
-      className={`rounded-full px-3 py-1 disabled:opacity-30 ${on && !disabled ? "bg-accent-soft text-accent" : "text-ink-2 hover:bg-line"}`}
-    >
-      {label}
-    </button>
-  );
-}
-
-function GateBadge({ validated }: { validated?: boolean }) {
-  return validated ? (
-    <span className="pill bg-green-soft text-green">Validated</span>
-  ) : (
-    <span className="pill bg-orange-soft text-orange">Research · not gate-cleared</span>
-  );
-}
-
-function Summary({ study }: { study: Study }) {
-  const r = study.analysis!.result!;
-  const tb = r.tb;
-  const so = r.second_opinion;
-  const callTone: Record<string, string> = {
-    positive: "bg-red-soft text-red", indeterminate: "bg-orange-soft text-orange",
-    negative: "bg-green-soft text-green", unavailable: "bg-line text-ink-2",
-  };
-  const sc = study.screening;
-  return (
-    <div>
-      {sc && (
-        <Section title="Step 1 · Screen" aside={sc.site || undefined}>
-          <Link href={`/screenings/${sc.id}`} className="block rounded-2xl bg-bg p-4 text-sm hover:bg-line">
-            <div className="font-semibold">{sc.person_ref || "Screened person"} · {sc.intake.age ?? "?"} {sc.intake.sex}</div>
-            <div className="mt-0.5 text-ink-2">{sc.result.reasons.join(" · ")}</div>
-            {sc.cough?.primary && typeof sc.cough.models[sc.cough.primary]?.score === "number" && (
-              <div className="mt-0.5 text-xs text-ink-3">
-                Cough score {sc.cough.models[sc.cough.primary].score!.toFixed(2)} ({sc.cough.counts_in_decision ? "validated" : "research only"})
-              </div>
+          </StackItem>
+          <HStack gap={2} vAlign="center" wrap="wrap">
+            <HStack gap={1} vAlign="center">
+              <IconButton variant="ghost" label="Previous study" tooltip="Previous study (K)" icon={<ChevronUp size={18} aria-hidden />}
+                href={order.prev ? `/studies/${order.prev.id}` : undefined} isDisabled={!order.prev} />
+              {order.index >= 0 && <Text type="supporting" color="secondary">{order.index + 1} of {order.total}</Text>}
+              <IconButton variant="ghost" label="Next study" tooltip="Next study (J)" icon={<ChevronDown size={18} aria-hidden />}
+                href={order.next ? `/studies/${order.next.id}` : undefined} isDisabled={!order.next} />
+            </HStack>
+            {study && (
+              <Button label="Open in OHIF" variant="secondary" icon={<ExternalLink size={16} aria-hidden />} href={study.ohif_url} target="_blank" />
             )}
-          </Link>
-        </Section>
-      )}
-      <Section title="Suggested priority" aside={`Engine ${r.engine_version} · ${r.mode} mode`}>
-        <div className={`rounded-2xl p-4 ${r.triage.priority === "review first" ? "bg-red-soft" : r.triage.priority === "routine" ? "bg-green-soft" : "bg-orange-soft"}`}>
-          <div className="text-[17px] font-semibold capitalize">{r.triage.priority}</div>
-          <ul className="mt-1 space-y-0.5 text-sm text-ink-2">
-            {r.triage.reasons.length ? r.triage.reasons.map((x) => <li key={x}>{x}</li>) : <li>No validated signal raised priority.</li>}
-          </ul>
-          <div className="mt-2 text-xs text-ink-3">Decision support only. The reading clinician decides; nothing is acted on automatically.</div>
-        </div>
-      </Section>
+            <Button label="Re-run AI" variant="ghost" icon={<RefreshCw size={16} aria-hidden />} onClick={rerun} isDisabled={!study || running} />
+          </HStack>
+        </HStack>
+      </VStack>
+    </LayoutHeader>
+  );
 
-      <Section title="Image quality" aside={r.quality.status}>
-        <p className="text-sm text-ink-2">
-          {r.quality.status === "unchecked" ? r.quality.reason : `${r.quality.projection} view, quality ${r.quality.image_quality}. ${r.quality.reason}`}
-        </p>
-      </Section>
+  const viewer = study ? (
+    <>
+      <Viewer study={study} view={view} setView={setView} height={isNarrow ? "min(52vh, 520px)" : "100%"} />
+      <Divider />
+      <ViewerToolbar study={study} view={view} setView={setView} />
+    </>
+  ) : <Skeleton height={isNarrow ? 360 : 600} />;
 
-      <Section title="TB screening" aside={tb ? tb.name : undefined}>
-        {tb ? (
-          <div className="rounded-2xl border border-line p-4">
-            <div className="flex items-center justify-between gap-2">
-              <span className={`pill text-sm capitalize ${callTone[tb.call]}`}>{tb.call}</span>
-              <GateBadge validated={tb.validated} />
-            </div>
-            <div className="mt-3 flex items-baseline gap-2">
-              <span className="text-[34px] font-semibold tabular-nums tracking-tight">{tb.score.toFixed(2)}</span>
-              <span className="text-sm text-ink-3">threshold {tb.threshold.toFixed(2)} ± {tb.band ?? 0} ({tb.operating_point?.replace("_", " ")})</span>
-            </div>
-            <div className="relative mt-2 h-2 rounded-full bg-line">
-              <div className="absolute h-full rounded-full bg-orange-soft" style={{ left: `${Math.max(0, tb.threshold - (tb.band ?? 0)) * 100}%`, width: `${2 * (tb.band ?? 0) * 100}%` }} />
-              <div className={`h-full rounded-full ${tb.call === "positive" ? "bg-red" : tb.call === "negative" ? "bg-green" : "bg-orange"}`} style={{ width: `${tb.score * 100}%` }} />
-              <div className="absolute -top-1 h-4 w-0.5 bg-ink" style={{ left: `${tb.threshold * 100}%` }} />
-            </div>
-            <div className="mt-2 text-xs text-ink-3">
-              Held-out test AUC {String(tb.metrics.test_auc ?? "–")} · external-site AUC {String(tb.metrics.external_auc ?? "–")}.
-              A positive call means &ldquo;refer for confirmatory testing&rdquo;, never a diagnosis.
-            </div>
-            {tb.gates && !tb.validated && (
-              <div className="mt-3 rounded-xl bg-line/50 p-3 text-xs text-ink-2">
-                <div className="font-medium text-ink">Why it is not cleared for clinical use</div>
-                <ul className="mt-1 list-disc pl-4">
-                  {[...tb.gates.licence_gate.reasons, ...tb.gates.performance_gate.reasons].map((x) => <li key={x}>{x}</li>)}
-                </ul>
-              </div>
+  const insight = study ? (
+    <Insight study={study} tab={tab} setTab={setTab} load={load} setStudy={setStudy} next={order.next}
+      onImport={() => setImporting(true)} onRerun={rerun} />
+  ) : null;
+
+  return (
+    <>
+      <Layout
+        height="fill"
+        header={header}
+        content={
+          <LayoutContent role="main" padding={0}>
+            {isNarrow ? (
+              <VStack gap={0}>
+                {viewer}
+                <Divider />
+                {insight}
+              </VStack>
+            ) : (
+              <VStack gap={0} style={styles.fill}>
+                <StackItem size="fill" style={styles.fill}>
+                  {study ? <Viewer study={study} view={view} setView={setView} height="100%" /> : <Skeleton height="100%" />}
+                </StackItem>
+                <Divider />
+                {study && <ViewerToolbar study={study} view={view} setView={setView} />}
+              </VStack>
             )}
-          </div>
-        ) : (
-          <div className="text-sm text-ink-3">No TB model available for this study.</div>
+          </LayoutContent>
+        }
+        end={isNarrow ? undefined : (
+          <>
+            <ResizeHandle direction="horizontal" hasDivider isAlwaysVisible={false} resizable={panel.props} label="Resize details panel" />
+            <LayoutPanel width={panel.size} padding={0} role="complementary" label="Study details">{insight}</LayoutPanel>
+          </>
         )}
-      </Section>
-
-      {(r.disagreements.length > 0 || so) && (
-        <Section title="Independent reader & disagreement">
-          {so && (
-            <p className="text-sm text-ink-2">
-              {so.model}: TB likelihood {so.tb_likelihood}/100{so.observed_findings.length ? ` · sees ${so.observed_findings.join(", ")}` : " · no abnormality seen"}.
-            </p>
-          )}
-          <ul className="mt-2 space-y-1.5">
-            {r.disagreements.map((d, i) => (
-              <li key={i} className={`rounded-xl p-2.5 text-xs ${d.escalates ? "bg-red-soft text-red" : "bg-line/50 text-ink-2"}`}>
-                {d.escalates ? "Escalated · " : ""}{d.detail}
-              </li>
-            ))}
-          </ul>
-        </Section>
-      )}
-
-      {r.report_parts?.patient_summary && (
-        <Section title="For the patient (draft)">
-          <p className="rounded-2xl bg-accent-soft p-4 text-sm leading-relaxed">{r.report_parts.patient_summary}</p>
-        </Section>
-      )}
-    </div>
+      />
+      <ImportDialog isOpen={importing} onOpenChange={setImporting} onDone={(st) => {
+        showToast({ body: `${st.label} uploaded: AI is reading it now`, uniqueID: `upload-${st.id}` });
+        router.push(`/studies/${st.id}`);
+      }} />
+    </>
   );
 }
 
-function Findings({ study }: { study: Study }) {
-  const r = study.analysis!.result!;
-  const zs = r.observations.filter((o) => o.model === "medsiglip");
-  const xr = r.observations.filter((o) => o.model === "torchxrayvision");
-  return (
-    <div>
-      <Section title="Verified findings">
-        <div className="rounded-2xl border border-line p-4 text-sm">
-          <div>TB screening: <span className="font-semibold capitalize">{r.verified?.tb_screening?.result}</span>
-            {r.verified?.tb_screening?.evidence_location?.length ? ` · evidence in ${r.verified.tb_screening.evidence_location.join(", ")}` : ""}</div>
-          <div className="mt-1 text-ink-3">Other findings: {typeof r.verified?.other_findings === "string"
-            ? r.verified.other_findings
-            : (r.verified?.other_findings as { name: string }[] | undefined)?.map((f) => f.name).join(", ")}</div>
-        </div>
-      </Section>
-      {(r.findings?.length || 0) > 0 && <XraydarFindings findings={r.findings!} urgency={r.xraydar_urgency} />}
-      {r.tb_shadow?.length > 0 && (
-        <Section title="Shadow TB models" aside="logged for evaluation">
-          {r.tb_shadow.map((t) => (
-            <div key={t.model} className="flex items-center justify-between border-b border-line py-2 text-sm last:border-0">
-              <span>{t.name}</span>
-              <span className="tabular-nums text-ink-2">{t.score.toFixed(2)} / {t.threshold.toFixed(2)} · {t.flag ? "positive" : "negative"}</span>
-            </div>
-          ))}
-        </Section>
-      )}
-      <Section title="Unvalidated observations" aside="not used for triage or reports">
-        {zs.length === 0 && xr.length === 0 && <div className="text-sm text-ink-3">None.</div>}
-        {zs.map((f) => <Bar key={"z" + f.name} name={`${f.name} · MedSigLIP zero-shot`} value={f.score} />)}
-        {xr.slice(0, 8).map((f) => <Bar key={"x" + f.name} name={`${f.name} · TorchXRayVision`} value={f.score} />)}
-      </Section>
-      <p className="mt-6 text-xs text-ink-3">These observations come from models without a validated test set for the finding. Shown for research only.</p>
-    </div>
-  );
-}
-
-const URGENCY_TONE: Record<string, string> = { critical: "text-red", urgent: "text-orange", "non-urgent": "text-ink-2", normal: "text-ink-3" };
-
-function XraydarFindings({ findings, urgency }: { findings: ModuleFinding[]; urgency?: string }) {
-  const [all, setAll] = useState(false);
-  const flagged = findings.filter((f) => f.flag);
-  const gate = findings[0]?.validated ? "gate-cleared" : "research only";
-  const shown = all ? findings : flagged.length ? flagged : findings.slice(0, 5);
-  return (
-    <Section title="Findings · X-Raydar" aside={`${flagged.length} of ${findings.length} over threshold · ${gate}`}>
-      {urgency && (
-        <div className="mb-2 text-sm">Overall urgency: <span className={`font-semibold capitalize ${URGENCY_TONE[urgency] || ""}`}>{urgency}</span></div>
-      )}
-      {flagged.length === 0 && !all && <p className="mb-1 text-sm text-ink-3">No finding over the 0.50 threshold. Highest scores:</p>}
-      {shown.map((f) => (
-        <Bar key={f.name} name={`${f.name}${f.flag && f.urgency ? ` · ${f.urgency}` : ""}`} value={f.score} strong={f.flag}
-          note={`threshold ${f.threshold.toFixed(2)}`} />
-      ))}
-      <button className="mt-2 text-xs text-accent" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${findings.length}`}</button>
-      {!findings[0]?.validated && (
-        <p className="mt-2 text-xs text-ink-3">X-Raydar has not passed the CarePlix findings gate; findings can only raise priority. Academic, non-commercial licence.</p>
-      )}
-    </Section>
-  );
-}
-
-function Engines({ study }: { study: Study }) {
-  const r = study.analysis!.result!;
-  const [audit, setAudit] = useState<Json[] | null>(null);
-  useEffect(() => { api.audit(study.id).then(setAudit).catch(() => setAudit([])); }, [study.id]);
-  return (
-    <div>
-      <Section title="Engine trace" aside={`${r.audit?.seconds ?? "–"}s · registry ${r.audit?.registry_digest ?? ""}`}>
-        <ul className="divide-y divide-line">
-          {(r.audit?.steps || []).map((e: Json, i: number) => (
-            <li key={i} className="flex items-start justify-between gap-3 py-2.5">
-              <div className="min-w-0">
-                <div className="text-sm font-medium">{ENGINE_NAMES[e.model] || e.model}</div>
-                <div className="text-xs text-ink-3">{e.task} · {e.role}{e.detail ? ` · ${e.detail}` : ""}</div>
-              </div>
-              <div className="flex items-center gap-2">
-                {e.seconds != null && <span className="text-xs tabular-nums text-ink-3">{e.seconds}s</span>}
-                <EngineBadge state={e.state} />
-              </div>
-            </li>
-          ))}
-        </ul>
-        <div className="mt-2 break-all text-[11px] text-ink-3">Image SHA-256 {r.audit?.image_sha256}</div>
-      </Section>
-      <Section title="Audit log">
-        <ul className="space-y-1 text-xs text-ink-2">
-          {(audit || []).map((e, i) => (
-            <li key={i}>{new Date(e.at).toLocaleString()} · {e.actor} · {e.kind.replace(/_/g, " ")}</li>
-          ))}
-        </ul>
-      </Section>
-      <Section title="PACS">
-        <p className="text-sm text-ink-2">
-          {r.pacs_writeback === true ? "Evidence map stored in Orthanc as a research series (visible in OHIF)." : `Write-back: ${r.pacs_writeback ?? "off"}`}
-        </p>
-      </Section>
-    </div>
-  );
-}
-
-function MeasuredCell({ m }: { m?: Measured }) {
-  if (!m || m.auc == null) return <span className="text-ink-3">Not yet measured</span>;
-  return (
-    <span className="tabular-nums">
-      AUC {m.auc.toFixed(2)}
-      {m.auc_ci ? <span className="text-ink-3"> ({m.auc_ci[0].toFixed(2)}–{m.auc_ci[1].toFixed(2)})</span> : null}
-      {m.sensitivity != null && m.specificity != null ? (
-        <span className="text-ink-3"> · sens {(m.sensitivity * 100).toFixed(0)}% / spec {(m.specificity * 100).toFixed(0)}%</span>
-      ) : null}
-      {m.coverage && m.coverage !== `${m.n}/${m.n}` ? <span className="text-ink-3"> · {m.coverage} images</span> : null}
-    </span>
-  );
-}
-
-function Row({ name, role, opinion, measured, action }: { name: string; role: string; opinion: React.ReactNode; measured?: Measured; action?: React.ReactNode }) {
-  const tone = role === "decides" ? "bg-green-soft text-green" : role === "escalates" ? "bg-accent-soft text-accent" : "bg-line text-ink-2";
-  return (
-    <li className="py-3">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-medium">{name}</span>
-        <span className={`pill ${tone}`}>{role}</span>
-      </div>
-      <div className="mt-1 text-sm">{opinion}</div>
-      <div className="mt-1 text-xs">On our test set: <MeasuredCell m={measured} /></div>
-      {action}
-    </li>
-  );
-}
-
-function ModelPanel({ study, reload }: { study: Study; reload: () => void }) {
-  const r = study.analysis!.result!;
-  const [info, setInfo] = useState<{ readers: { id: string; name: string; measured: Measured }[]; measured: Record<string, Measured> } | null>(null);
-  const [err, setErr] = useState("");
-  useEffect(() => { api.panel().then(setInfo).catch((e) => setErr(e.message)); }, []);
-  const tbKey = (m?: string) => (m ? m.replace("tb-head-", "tb_head_") : undefined);
-  const zs = r.observations.find((o) => o.model === "medsiglip" && o.name.startsWith("Upper-lobe"));
-  const lung = r.observations.filter((o) => o.model === "torchxrayvision").reduce((a, o) => Math.max(a, o.score), 0);
-  async function run(reader: string) {
-    setErr("");
-    try { await api.runPanel(study.id, reader); reload(); } catch (e) { setErr((e as Error).message); }
-  }
-  return (
-    <div>
-      <p className="text-xs text-ink-3">
-        Every pre-trained model&apos;s read of this image, next to how it scored on our 160 held-out X-rays. Only the TB model
-        marked &ldquo;decides&rdquo; sets the suggested priority; the independent reader can only raise it. The rest are shown for comparison.
-      </p>
-      {err && <div className="mt-3 rounded-xl bg-red-soft p-3 text-xs text-red">{err}</div>}
-      <ul className="mt-2 divide-y divide-line">
-        {r.tb && (
-          <Row name={r.tb.name || "TB model"} role="decides"
-            opinion={<>TB score {r.tb.score.toFixed(2)} vs threshold {r.tb.threshold.toFixed(2)} → <b className="capitalize">{r.tb.call}</b></>}
-            measured={info?.measured[tbKey(r.tb.model) || ""]} />
-        )}
-        {r.second_opinion && (
-          <Row name={`Gemini · ${r.second_opinion.model}`} role="escalates"
-            opinion={<>TB likelihood {r.second_opinion.tb_likelihood}/100 · {r.second_opinion.observed_findings.slice(0, 3).join(", ") || "no abnormality seen"}</>}
-            measured={info?.measured.gemini} />
-        )}
-        {r.tb_shadow?.map((t) => (
-          <Row key={t.model} name={t.name} role="research only"
-            opinion={<>TB score {t.score.toFixed(2)} vs {t.threshold.toFixed(2)} → {t.flag ? "positive" : "negative"}</>}
-            measured={info?.measured[tbKey(t.model) || ""]} />
-        ))}
-        {zs && (
-          <Row name="MedSigLIP zero-shot (TB pattern prompt)" role="research only"
-            opinion={<>Preference for &ldquo;upper-lobe opacity or cavitation&rdquo;: {zs.score.toFixed(2)}</>}
-            measured={info?.measured.medsiglip} />
-        )}
-        {lung > 0 && (
-          <Row name="TorchXRayVision (strongest lung finding)" role="research only"
-            opinion={<>Max lung-finding score {lung.toFixed(2)} (0.50 = its operating point)</>}
-            measured={info?.measured.xrv_abnormal} />
-        )}
-        {info?.readers.map((rd) => {
-          const p = r.panel?.[rd.id];
-          return (
-            <Row key={rd.id} name={rd.name} role="research only" measured={rd.measured}
-              opinion={
-                !p ? <span className="text-ink-3">Not asked yet</span>
-                : p.status === "running" ? <span className="text-accent">Reading… (CPU models can take a minute or two)</span>
-                : p.status === "failed" ? <span className="text-red">{p.detail}</span>
-                : <>TB likelihood {p.tb_likelihood}/100 · {p.key_finding} <span className="text-ink-3">({p.seconds}s)</span></>
-              }
-              action={
-                <button className="btn btn-quiet mt-2 !px-3 !py-1 text-xs" disabled={p?.status === "running"} onClick={() => run(rd.id)}>
-                  {p ? "Ask again" : `Ask ${rd.name}`}
-                </button>
-              } />
-          );
-        })}
-      </ul>
-    </div>
-  );
+export default function StudyView() {
+  const { id } = useParams<{ id: string }>();
+  // one page per study: the viewer, tabs and draft start fresh when you move to the next study
+  return <StudyPage key={id} id={id} />;
 }
