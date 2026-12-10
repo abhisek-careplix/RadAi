@@ -28,7 +28,8 @@ import { useToast } from "@astryxdesign/core/Toast";
 import { Token } from "@astryxdesign/core/Token";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import {
-  ArrowLeft, BellRing, ChevronDown, ChevronUp, ClipboardPlus, ExternalLink, FileSearch, Keyboard, Printer, RefreshCw, Upload, X,
+  Archive, ArrowLeft, BellRing, ChevronDown, ChevronUp, ClipboardPlus, ExternalLink, FileSearch, Keyboard, Printer, RefreshCw,
+  Upload, X,
 } from "lucide-react";
 import { Audit } from "@/components/audit";
 import { CxrFindings, CxrSummary, ModelPanel } from "@/components/cxr";
@@ -36,13 +37,13 @@ import { ImportDialog } from "@/components/import-dialog";
 import { ModuleSummary } from "@/components/module";
 import { printReport, ReportEditor } from "@/components/report";
 import {
-  contextLine, CriticalResultDialog, FollowUpDialog, ReviewProvider, ShortcutsDialog, type Review,
+  contextLine, CriticalResultDialog, FollowUpDialog, RemoveDialog, ReviewProvider, ShortcutsDialog, type Review,
 } from "@/components/review";
 import { Priority } from "@/components/ui";
 import { DEFAULT_VIEW, resetView, sliceOf, useStack, Viewer, ViewerToolbar, ZOOM, type View } from "@/components/viewer";
 import { api, type Study } from "@/lib/api";
 import { useMe } from "@/lib/me";
-import { exam, needsSeries, readingOrder } from "@/lib/studies";
+import { critical, exam, needsSeries, readingOrder } from "@/lib/studies";
 
 type TabKey = "summary" | "findings" | "models" | "report" | "activity";
 const TAB_LABEL: Record<TabKey, string> = {
@@ -179,7 +180,7 @@ function StudyPage({ id }: { id: string }) {
   const [tab, setTab] = useState<TabKey>("summary");
   const [view, setView] = useState<View>(DEFAULT_VIEW);
   const [importing, setImporting] = useState(false);
-  const [dialog, setDialog] = useState<"" | "critical" | "followup" | "keys">("");
+  const [dialog, setDialog] = useState<"" | "critical" | "followup" | "keys" | "remove">("");
   const [compare, setCompare] = useState<string | null>(null);
   const [followups, setFollowups] = useState(0);
   const me = useMe();
@@ -214,6 +215,15 @@ function StudyPage({ id }: { id: string }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [order.next, order.prev, router, importing, dialog, latestPrior, isNarrow, stack, compare]);
+
+  async function restore() {
+    try {
+      setStudy(await api.restore(id).then(() => api.study(id)));
+      showToast({ body: "Back on the worklist", uniqueID: `restore-${id}` });
+    } catch (e) {
+      showToast({ body: `Could not restore: ${(e as Error).message}`, uniqueID: `restore-${id}` });
+    }
+  }
 
   async function rerun() {
     try {
@@ -250,7 +260,9 @@ function StudyPage({ id }: { id: string }) {
                 <HStack gap={3} vAlign="center" wrap="wrap">
                   <Heading level={1} maxLines={1}>{study.label}</Heading>
                   <Priority triage={study.triage} status={study.status} />
+                  {critical(study) && <Token size="sm" color="red" label="Time-critical" />}
                   <Token size="sm" label={exam(study)} />
+                  {study.archived_at && <Token size="sm" color="gray" label="Removed from worklist" />}
                   {signed
                     ? <Token size="sm" color="green" label={`Signed${study.report?.reviewer ? ` by ${study.report.reviewer.split("@")[0]}` : ""}`} />
                     : study.report_by ? <Token size="sm" color="blue" label={`Draft by ${study.report_by.split("@")[0]}`} /> : null}
@@ -289,6 +301,10 @@ function StudyPage({ id }: { id: string }) {
                 { type: "divider" },
                 { label: "Re-run AI", icon: <RefreshCw size={16} aria-hidden />, onClick: rerun, isDisabled: running },
                 { label: "Keyboard shortcuts", icon: <Keyboard size={16} aria-hidden />, onClick: () => setDialog("keys") },
+                { type: "divider" },
+                study.archived_at
+                  ? { label: "Restore to worklist", icon: <Archive size={16} aria-hidden />, onClick: restore }
+                  : { label: "Remove from worklist…", icon: <Archive size={16} aria-hidden />, onClick: () => setDialog("remove") },
               ]} />
             )}
           </HStack>
@@ -358,6 +374,10 @@ function StudyPage({ id }: { id: string }) {
       <FollowUpDialog isOpen={dialog === "followup"} onOpenChange={(o) => setDialog(o ? "followup" : "")}
         onAdded={() => setFollowups((n) => n + 1)} />
       <ShortcutsDialog isOpen={dialog === "keys"} onOpenChange={(o) => setDialog(o ? "keys" : "")} />
+      <RemoveDialog isOpen={dialog === "remove"} onOpenChange={(o) => setDialog(o ? "remove" : "")} onRemoved={() => {
+        showToast({ body: "Removed from the worklist. Restore it from this study's Actions menu.", uniqueID: `remove-${id}` });
+        router.push(order.next ? `/studies/${order.next.id}` : "/");
+      }} />
     </ReviewProvider>
   );
 }

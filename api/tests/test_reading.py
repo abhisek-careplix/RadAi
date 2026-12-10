@@ -113,3 +113,36 @@ def test_screening_is_parked(client):
     # follow-ups that belong only to a screening stay out of Track while screening is parked
     assert all(f["study_id"] for f in client.get("/api/followups").json())
     assert client.get("/api/studies/st1").json()["screening"] is None
+
+
+def test_remove_from_worklist_hides_never_deletes_and_restores(client, monkeypatch):
+    monkeypatch.setattr(main, "orthanc", lambda: type("O", (), {"ohif_url": staticmethod(lambda uid: "")})())
+    assert [s["id"] for s in client.get("/api/studies").json()] == ["st1"]
+    assert client.post("/api/studies/st1/archive", json={"reason": "  "}, headers=ME).status_code == 422
+    r = client.post("/api/studies/st1/archive", json={"reason": "Duplicate of an earlier upload"}, headers=ME)
+    assert r.status_code == 200 and r.json()["archived_at"] and r.json()["archive_reason"] == "Duplicate of an earlier upload"
+    assert client.get("/api/studies").json() == []
+    assert [s["id"] for s in client.get("/api/studies?archived=true").json()] == ["st1"]
+    st = client.get("/api/studies/st1").json()  # still there, with its analysis and report
+    assert st["analysis"]["status"] == "completed" and st["report"]["text"] == "Draft text"
+    r = client.post("/api/studies/st1/restore", headers=ME)
+    assert r.status_code == 200 and r.json()["archived_at"] is None
+    assert [s["id"] for s in client.get("/api/studies").json()] == ["st1"]
+    kinds = [e["kind"] for e in client.get("/api/studies/st1/audit").json()]
+    assert kinds[-2:] == ["archived", "restored"]
+
+
+def test_ct_and_xray_analyses_run_in_separate_lanes(client, monkeypatch):
+    from sqlalchemy.orm import sessionmaker
+
+    eng = main.app.dependency_overrides[main.db]  # reuse the test database for lane lookups
+    with next(eng()) as s:
+        s.add(Study(id="cx1", orthanc_study_id="o2", orthanc_instance_id="i2", study_instance_uid="1.2.4",
+                    label="Chest X-ray", modality="CR", module="chest_xray"))
+        s.add(Analysis(id="an2", study_id="cx1", status="queued"))
+        s.commit()
+        bind = s.get_bind()
+    monkeypatch.setattr(main, "SessionLocal", sessionmaker(bind, expire_on_commit=False))
+    assert main.lane("an1") is main.LANES["ct"]
+    assert main.lane("an2") is main.LANES["xray"]
+    assert main.lane("missing") is main.LANES["xray"]

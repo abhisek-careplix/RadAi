@@ -125,10 +125,13 @@ Gleamer/DeepHealth, Oxipit/Sectra, Rad AI and PowerScribe. Sources are in the pr
 
 ## Still weak: say it, or avoid it, in a demo
 
-1. **Demo worklist content.** It holds eight near-identical "Chest X-ray (imported)" studies. Most studies
-   have no age, sex or history. Two CT studies are single slices that cannot be analysed. Fix: a curated
-   demo set from labelled public data (CQ500, LIDC, FracAtlas, the TB sets), with normals and known positives.
-   This is the next task.
+1. **Demo worklist content (being fixed).** The test studies (near-identical imports, a duplicate, single CT
+   slices, a bone scan) are now removed from the worklist. "Remove from worklist" is a product feature: a reason is
+   required, nothing is deleted, and the study can be restored. They are replaced by a curated set from held-out
+   test data with reference reads: 10 NLM TB chest X-rays (real age, sex and clinical notes, including one patient
+   with two real priors) and 3 CQ500 head CTs from the threshold test split (subdural only, intraparenchymal only,
+   normal), plus the LUNA16 chest CT. The presenter's case sheet maps each case to its reference read. It stays
+   in the organisation because the NLM terms require it.
 2. **Chest X-ray findings are research-only, and they over-call.** On the portable AP test image X-Raydar flags
    eight findings at once, including pneumothorax and pneumomediastinum, which the independent reader does not
    see. The draft now labels them research flags. Don't demo that image; use a clean PA film.
@@ -138,6 +141,15 @@ Gleamer/DeepHealth, Oxipit/Sectra, Rad AI and PowerScribe. Sources are in the pr
 4. **Nothing is cleared or licensed for commercial use.** Every screen says "research prototype". Keep it that
    way until legal signs off.
 5. **OHIF needs the CarePlix sign-in.** Open it once before the demo so the session is warm.
+6. **The fracture model's most confident test cases are post-treatment films** (casts, plates, nails), and
+   FracAtlas images are only 373×454. Metal hardware is not the driver (AUC 0.919 without it against 0.927
+   overall), but casts are not labelled, so a cast shortcut can't be ruled out. Bone X-ray stays research-only
+   and out of the demo until it is tested on acute, uncast films.
+7. **One CT analysis used to hold up every X-ray behind it.** A colleague's X-ray took 23 minutes because a
+   chest CT was running. CT and X-ray analyses now run in separate lanes.
+8. **People are already uploading to the hosted platform.** One file name looks like a person's full name. The
+   platform is for de-identified data only: remind users, and consider stripping or refusing names in
+   uploaded file names.
 
 ## Demo script (15 minutes)
 
@@ -156,7 +168,7 @@ Gleamer/DeepHealth, Oxipit/Sectra, Rad AI and PowerScribe. Sources are in the pr
 
 | Priority | What | Why |
 |---|---|---|
-| Now | Curated demo set; measure bleed-type accuracy; licences signed off | A clean, honest demo |
+| Now | Measure bleed-type accuracy; licences signed off; test fractures on acute, uncast films | A clean, honest demo |
 | Pilot | DICOM SR and secondary capture into the buyer's PACS; HL7 ORU for reports; worklist feed | Table stakes 1 and 10 |
 | Pilot | Push alert to the on-call reader for a time-critical study | Aidoc's and Qure's core pitch |
 | Pilot | Nodule volume and growth against the prior; Lung-RADS category; Brock | Qure qCT's pitch |

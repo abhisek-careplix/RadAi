@@ -26,9 +26,10 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { Thumbnail } from "@astryxdesign/core/Thumbnail";
 import { Timestamp } from "@astryxdesign/core/Timestamp";
 import { useToast } from "@astryxdesign/core/Toast";
+import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { Token } from "@astryxdesign/core/Token";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
-import { ListTodo, Upload } from "lucide-react";
+import { Archive, ListTodo, Upload } from "lucide-react";
 import { ImportDialog } from "@/components/import-dialog";
 import { contextLine } from "@/components/review";
 import { api, type Study } from "@/lib/api";
@@ -44,10 +45,13 @@ const styles: Record<string, CSSProperties> = {
   image: { width: "100%", height: "100%", objectFit: "contain" },
 };
 
-function useStudies() {
-  const [studies, setStudies] = useState<Study[] | null>(null);
+function useStudies(removed: boolean) {
+  const [list, setList] = useState<{ removed: boolean; studies: Study[] } | null>(null);
   const [err, setErr] = useState("");
-  const load = useCallback(() => api.studies().then((s) => { setStudies(s); setErr(""); }).catch((e) => setErr(e.message)), []);
+  // a list answers for the view it was asked for: a late worklist refresh never lands in the removed view
+  const load = useCallback(() => api.studies(removed)
+    .then((s) => { setList({ removed, studies: s }); setErr(""); }).catch((e) => setErr(e.message)), [removed]);
+  const studies = list && list.removed === removed ? list.studies : null;
   const busy = (studies || []).some((s) => s.status === "queued" || s.status === "running");
   useEffect(() => {
     load();
@@ -85,7 +89,8 @@ function Rows({ studies, selectedId, onSelect, onOpen }: {
               <ListItem
                 key={s.id}
                 label={s.label}
-                description={[exam(s), reason(s), who(s)].filter(Boolean).join(" · ")}
+                description={(s.archived_at ? [exam(s), `Removed: ${s.archive_reason || "no reason given"}`]
+                  : [exam(s), reason(s), who(s)]).filter(Boolean).join(" · ")}
                 startContent={<Thumbnail src={thumb(s.id, 128)} alt={`${exam(s)} image`} label={s.label} />}
                 endContent={
                   <HStack gap={3} vAlign="center">
@@ -200,7 +205,8 @@ function Inspector({ id, summary, onRerun }: { id: string; summary: Study; onRer
 export default function Worklist() {
   const router = useRouter();
   const showToast = useToast();
-  const { studies, err, load } = useStudies();
+  const [removed, setRemoved] = useState(false);
+  const { studies, err, load } = useStudies(removed);
   const [query, setQuery] = useState("");
   const [examFilter, setExamFilter] = useState("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -287,7 +293,9 @@ export default function Worklist() {
                 <VStack gap={0}>
                   <Heading level={1}>Worklist</Heading>
                   <Text type="supporting" color="secondary">
-                    {studies ? `${counts("first")} to read first · ${counts("analysing")} analysing · ${counts("attention")} need attention` : "Loading studies…"}
+                    {!studies ? "Loading studies…" : removed
+                      ? `${studies.length} removed from the worklist · open one to restore it`
+                      : `${counts("first")} to read first · ${counts("analysing")} analysing · ${counts("attention")} need attention`}
                   </Text>
                 </VStack>
               </StackItem>
@@ -312,6 +320,9 @@ export default function Worklist() {
                   <TextInput label="Search studies" isLabelHidden type="search" startIcon="search" hasClear
                     placeholder="Search by name, exam or finding" value={query} onChange={setQuery} />
                 </StackItem>
+                <ToggleButton size="sm" label="Removed" icon={<Archive size={16} aria-hidden />} isPressed={removed}
+                  onPressedChange={(on) => { setRemoved(on); setSelectedId(null); }}
+                  tooltip={removed ? "Back to the worklist" : "Studies removed from the worklist"}>Removed</ToggleButton>
               </HStack>
               {dragging && (
                 <Banner status="info" title="Drop to import" description="DICOM files, a CT series or X-ray images: they open in the import dialog." />

@@ -217,6 +217,71 @@ export function CriticalResultDialog({ isOpen, onOpenChange }: { isOpen: boolean
   );
 }
 
+const REMOVE_REASONS = [
+  { value: "Duplicate of another study", label: "Duplicate of another study" },
+  { value: "Test or demo study", label: "Test or demo study" },
+  { value: "Wrong patient or wrong study", label: "Wrong patient or wrong study" },
+  { value: "Not a study RadAI reads", label: "Not a study RadAI reads" },
+  { value: "Other", label: "Other" },
+];
+
+/** Take a study off the worklist. Nothing is deleted: images, AI results, report and activity stay, and it can be
+ * restored from the study page. */
+export function RemoveDialog({ isOpen, onOpenChange, onRemoved }: {
+  isOpen: boolean; onOpenChange: (o: boolean) => void; onRemoved: (st: Study) => void;
+}) {
+  const rv = useReview();
+  const [why, setWhy] = useState("Duplicate of another study");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  if (!rv) return null;
+  const reason = [why === "Other" ? "" : why, note.trim()].filter(Boolean).join(": ");
+
+  async function remove() {
+    setBusy(true); setErr("");
+    try {
+      onRemoved(await api.archive(rv!.study.id, reason));
+      setNote("");
+      onOpenChange(false);
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog isOpen={isOpen} onOpenChange={onOpenChange} purpose="form">
+      <Layout height="auto"
+        header={<DialogHeader title="Remove from the worklist" onOpenChange={onOpenChange} />}
+        content={
+          <LayoutContent>
+            <VStack gap={4}>
+              <Selector label="Why" options={REMOVE_REASONS} value={why} onChange={(v) => setWhy(v ?? "Other")} />
+              <TextArea label={why === "Other" ? "Reason" : "Note"} isOptional={why !== "Other"} rows={2} value={note}
+                onChange={setNote} placeholder="For example: same images as the study received at 09:14" />
+              <Text type="supporting" color="secondary">
+                Nothing is deleted. The images, AI results, report and activity stay, and you can restore the study from
+                its page.
+              </Text>
+              {err && <Banner status="error" title="Not removed" description={err} />}
+            </VStack>
+          </LayoutContent>
+        }
+        footer={
+          <LayoutFooter hasDivider>
+            <HStack gap={2} hAlign="end">
+              <Button label="Cancel" variant="secondary" onClick={() => onOpenChange(false)} isDisabled={busy} />
+              <Button label="Remove from worklist" variant="primary" onClick={remove} isLoading={busy}
+                isDisabled={busy || !reason} />
+            </HStack>
+          </LayoutFooter>
+        } />
+    </Dialog>
+  );
+}
+
 const DUE = [
   { value: "1", label: "Within 1 day" }, { value: "7", label: "Within 1 week" }, { value: "28", label: "In 4 weeks" },
   { value: "90", label: "In 3 months" }, { value: "180", label: "In 6 months" }, { value: "365", label: "In 12 months" },

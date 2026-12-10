@@ -98,6 +98,9 @@ export type Study = {
   report_by?: string;
   /** when a critical result was last passed on to the care team */
   communicated_at?: string | null;
+  /** removed from the worklist (hidden, never deleted) and why */
+  archived_at?: string | null;
+  archive_reason?: string;
   analysis?: Analysis | null;
   report?: Report | null;
   /** detail only */
@@ -194,7 +197,7 @@ const json = (method: string, body: unknown): RequestInit =>
   ({ method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 export const api = {
-  studies: () => fetch("/api/studies", { cache: "no-store" }).then(j<Study[]>),
+  studies: (removed = false) => fetch(`/api/studies${removed ? "?archived=true" : ""}`, { cache: "no-store" }).then(j<Study[]>),
   study: (id: string) => fetch(`/api/studies/${id}`, { cache: "no-store" }).then(j<Study>),
   status: () => fetch("/api/status", { cache: "no-store" }).then(j<Json>),
   registry: () => fetch("/api/registry", { cache: "no-store" }).then(j<Json>),
@@ -246,6 +249,8 @@ export const api = {
   recommendFollowup: (body: { study_id: string; title: string; reason: string; urgency: string; due_days: number; owner?: string }) =>
     fetch("/api/followups", json("POST", body)).then(j<FollowUp>),
   reanalyze: (id: string) => fetch(`/api/studies/${id}/analyze`, { method: "POST" }).then(j<Analysis>),
+  archive: (id: string, reason: string) => fetch(`/api/studies/${id}/archive`, json("POST", { reason })).then(j<Study>),
+  restore: (id: string) => fetch(`/api/studies/${id}/restore`, { method: "POST" }).then(j<Study>),
   saveReport: (id: string, body: { text: string; status: string; reviewer: string }) =>
     fetch(`/api/studies/${id}/report`, {
       method: "PUT",

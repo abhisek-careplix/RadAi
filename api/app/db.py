@@ -34,6 +34,9 @@ class Study(Base):
     source: Mapped[str] = mapped_column(String(16), default="upload")  # upload | pacs
     module: Mapped[str] = mapped_column(String(16), default="chest_xray")  # chest_xray|msk_xray|head_ct|chest_ct
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    # Removed from the worklist (a duplicate, a test or a wrong-patient study): hidden, never deleted, restorable
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    archive_reason: Mapped[str] = mapped_column(String(200), default="")
     analyses: Mapped[list[Analysis]] = relationship(back_populates="study", order_by="Analysis.created_at")
     report: Mapped[Report | None] = relationship(back_populates="study", uselist=False)
 
@@ -152,3 +155,5 @@ def init_db() -> None:
         c.execute(text("ALTER TABLE studies ADD COLUMN IF NOT EXISTS module VARCHAR(16) DEFAULT 'chest_xray'"))
         c.execute(text("ALTER TABLE reports ADD COLUMN IF NOT EXISTS signed_at TIMESTAMPTZ"))
         c.execute(text("ALTER TABLE reports ADD COLUMN IF NOT EXISTS addenda JSON DEFAULT '[]'"))
+        c.execute(text("ALTER TABLE studies ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ"))
+        c.execute(text("ALTER TABLE studies ADD COLUMN IF NOT EXISTS archive_reason VARCHAR(200) DEFAULT ''"))

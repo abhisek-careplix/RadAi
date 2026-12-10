@@ -78,6 +78,8 @@ def study_json(st: Study, full: bool = False, communicated_at: str | None = None
         "report_status": st.report.status if st.report else None,
         "report_by": st.report.reviewer if st.report else "",  # the last person to save or sign it
         "communicated_at": communicated_at,  # a critical result was passed on (latest), see /communications
+        "archived_at": st.archived_at.isoformat() if st.archived_at else None,
+        "archive_reason": st.archive_reason or "",
         "flagged": [f["name"] for f in ((last.result or {}).get("findings") or []) if f.get("flag")][:4]
         if last and last.status == "completed" else [],
     }
@@ -165,8 +167,10 @@ def signed_in(x_careplix_user: str = Header(default="")) -> str:
 
 
 @app.get("/api/studies")
-def list_studies(session: Session = Depends(db)) -> list[dict]:
-    rows = session.scalars(select(Study).order_by(Study.created_at.desc()).limit(200)
+def list_studies(archived: bool = False, session: Session = Depends(db)) -> list[dict]:
+    """The worklist (newest first); `archived=true` lists the studies removed from it instead."""
+    rows = session.scalars(select(Study).where(Study.archived_at.is_not(None) if archived else Study.archived_at.is_(None))
+                           .order_by(Study.created_at.desc()).limit(200)
                            .options(selectinload(Study.analyses), selectinload(Study.report))).all()
     told = {sid: at.isoformat() for sid, at in session.execute(
         select(AuditEvent.study_id, func.max(AuditEvent.at)).where(
@@ -245,7 +249,7 @@ def priors(session: Session, st: Study) -> list[dict]:
         return []
     if not ids:
         return []
-    rows = session.scalars(select(Study).where(Study.orthanc_study_id.in_(ids))
+    rows = session.scalars(select(Study).where(Study.orthanc_study_id.in_(ids), Study.archived_at.is_(None))
                            .options(selectinload(Study.analyses), selectinload(Study.report))).all()
     out = [{**study_json(r), "study_date": dicom_context(r).get("study_date", "")} for r in rows]
     return sorted(out, key=lambda x: (x["study_date"] or x["created_at"]), reverse=True)[:12]
@@ -533,10 +537,24 @@ def queue_analysis(session: Session, st: Study) -> Analysis:
     return a
 
 
-RUN_LOCK = threading.Lock()  # one analysis at a time on an instance, as the single worker thread did
-# Each self-invoked analysis holds one of the instance's request slots until it finishes, and analyses run one at a
-# time anyway (RUN_LOCK): let at most two hold a slot, so a batch of imports never takes the slots readers need.
-INVOKE_SLOTS = threading.BoundedSemaphore(2)
+class Lane:
+    """One analysis at a time per lane on an instance. X-rays run their models in this process; CT studies wait on
+    the CT service, so a 20-minute chest CT must not hold up the X-rays queued behind it. Each self-invoked analysis
+    holds one of the instance's request slots until it finishes: at most two per lane, so a batch of imports never
+    takes the slots readers need (8 per instance)."""
+
+    def __init__(self) -> None:
+        self.lock, self.slots = threading.Lock(), threading.BoundedSemaphore(2)
+
+
+LANES = {"ct": Lane(), "xray": Lane()}
+
+
+def lane(analysis_id: str) -> Lane:
+    with SessionLocal() as session:
+        a = session.get(Analysis, analysis_id)
+        module = a.study.module if a is not None and a.study is not None else ""
+    return LANES["ct" if module in ("head_ct", "chest_ct") else "xray"]
 
 
 def submit(analysis_id: str) -> None:
@@ -554,7 +572,7 @@ def _self_invoke(analysis_id: str) -> None:
     import httpx
 
     try:
-        with INVOKE_SLOTS:  # wait for a slot first, so the ID token is fresh when the request goes
+        with lane(analysis_id).slots:  # wait for a slot first, so the ID token is fresh when the request goes
             headers = {}
             if s.self_auth == "google":
                 from .gcp import audience, id_token
@@ -571,7 +589,7 @@ def _self_invoke(analysis_id: str) -> None:
 
 
 def _run_if_queued(analysis_id: str) -> str:
-    with RUN_LOCK:
+    with lane(analysis_id).lock:
         with SessionLocal() as session:
             a = session.get(Analysis, analysis_id)
             if a is None or a.status != "queued":
@@ -830,6 +848,36 @@ def add_communication(study_id: str, body: CommunicationIn, session: Session = D
                                     "note": body.note.strip()[:1000]}))
     session.commit()
     return {"communications": communications(session, study_id)}
+
+
+class ArchiveIn(BaseModel):
+    reason: str
+
+
+@app.post("/api/studies/{study_id}/archive")
+def archive_study(study_id: str, body: ArchiveIn, session: Session = Depends(db),
+                  user: str = Depends(signed_in)) -> dict:
+    """Take a study off the worklist (a duplicate, a test or a wrong-patient study). Nothing is deleted: the images,
+    AI results, report and audit trail stay, and the study can be restored."""
+    st = load_study(session, study_id)
+    reason = body.reason.strip()[:200]
+    if not reason:
+        raise HTTPException(422, "Say why the study is being removed")
+    if st.archived_at is None:
+        st.archived_at, st.archive_reason = now(), reason
+        session.add(AuditEvent(study_id=st.id, actor=user or "anonymous", kind="archived", payload={"reason": reason}))
+        session.commit()
+    return study_json(load_study(session, study_id))
+
+
+@app.post("/api/studies/{study_id}/restore")
+def restore_study(study_id: str, session: Session = Depends(db), user: str = Depends(signed_in)) -> dict:
+    st = load_study(session, study_id)
+    if st.archived_at is not None:
+        st.archived_at, st.archive_reason = None, ""
+        session.add(AuditEvent(study_id=st.id, actor=user or "anonymous", kind="restored", payload={}))
+        session.commit()
+    return study_json(load_study(session, study_id))
 
 
 @app.get("/api/studies/{study_id}/audit")

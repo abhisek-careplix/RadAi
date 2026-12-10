@@ -39,6 +39,8 @@ function activity(kind: string, p: Json): string {
     case "report_reviewed": return "Signed the report";
     case "report_addendum": return `Signed addendum ${p.number ?? ""}`.trim();
     case "panel_read": return "Asked another model for an independent read";
+    case "archived": return `Removed from the worklist${p.reason ? `: ${p.reason}` : ""}`;
+    case "restored": return "Restored to the worklist";
     default: return kind.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
   }
 }
