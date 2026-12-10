@@ -65,6 +65,12 @@ class Orthanc:
         out = [s for s in r.json() if not s["MainDicomTags"].get("SeriesDescription", "").startswith("RadAI")]
         return sorted(out, key=lambda s: len(s["Instances"]), reverse=True)
 
+    def series_instances(self, series_id: str) -> list[dict]:
+        """Every instance of a series with its main tags (Orthanc keeps position and orientation there)."""
+        r = self.client.get(f"{self.base}/series/{series_id}/instances")
+        r.raise_for_status()
+        return r.json()
+
     def series_archive(self, series_id: str) -> bytes:
         """Zip of every DICOM file in a series (what the CT service reads)."""
         r = self.client.get(f"{self.base}/series/{series_id}/archive", timeout=600)

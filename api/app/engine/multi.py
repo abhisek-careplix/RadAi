@@ -294,6 +294,32 @@ def _ct_headers() -> dict:
     return {}
 
 
+SLICE_RANGE = re.compile(r"axial slices (\d+)-(\d+) of (\d+)")
+ANY_BLEED = "Any intracranial haemorrhage"
+TYPE_NAMED_AT = 0.5
+
+
+def name_bleed_types(findings: list[dict]) -> list[dict]:
+    """Triage keeps the any-haemorrhage high-sensitivity threshold (a missed bleed costs more than an extra read),
+    but a bleed type is only named when the model gives it at least even odds and a bleed is flagged at all.
+    At the per-type high-sensitivity thresholds (as low as 0.03) one scan was called subdural, intraparenchymal,
+    subarachnoid and epidural at once, which no reader would accept. Scores are unchanged."""
+    bleed = any(f["name"] == ANY_BLEED and f.get("flag") for f in findings)
+    out = []
+    for f in findings:
+        if f["name"] == ANY_BLEED or "haemorrhage" not in f["name"].lower():
+            out.append(f)
+            continue
+        thr = max(float(f["threshold"]), TYPE_NAMED_AT)
+        g = {**f, "threshold": thr, "flag": bool(bleed and f["score"] >= thr),
+             "detail": f"Bleed type named at a model probability of {thr:.2f} or more, when a haemorrhage is "
+                       f"flagged; screening threshold {float(f['threshold']):.2f}"}
+        if not g["flag"]:
+            g.pop("location", None)
+        out.append(g)
+    return out
+
+
 def analyze_ct(module: str, series_id: str, series_meta: dict, archive: Callable[[], bytes] | None = None) -> dict:
     """CT studies go to the radai-ct service. With CT_SOURCE=pacs (Cloud Run) it pulls the series from Orthanc by
     id, because Cloud Run caps a request at 32 MB; otherwise the API posts the series archive itself."""
@@ -334,6 +360,11 @@ def analyze_ct(module: str, series_id: str, series_meta: dict, archive: Callable
         task = task_for(f.get("model", ""), module)
         g = gate_status(f.get("model", ""), task)
         findings.append({**f, "task": task, "validated": g["validated"], "gates": g})
+    for f in findings:  # the CT service counts slices from 0; readers (and the viewer) count from 1
+        if f.get("location"):
+            f["location"] = SLICE_RANGE.sub(lambda m: f"axial slices {int(m[1]) + 1}-{int(m[2]) + 1} of {m[3]}", f["location"])
+    if module == "head_ct":
+        findings = name_bleed_types(findings)
     findings.sort(key=lambda f: (not f.get("flag"), -f["score"]))
     for k, v in (out.get("models") or {}).items():
         engines[k] = {**v, "role": task_for(k, module)}

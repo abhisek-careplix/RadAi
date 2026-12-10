@@ -54,6 +54,11 @@ NODULE_REPORT_FLOOR (0.0612, ~4 FP/scan, sensitivity 0.973) are listed unflagged
 reader can review them. "Lung nodule present" uses the same threshold on the top score: on LUNA16 it flags nearly
 every scan (subset0 scan-level AUROC 0.85, specificity 0.27), partly because LUNA16 "nodule-free" scans still hold
 sub-3 mm or minority-read nodules.
+
+A candidate with no lung within its radius plus LUNG_MARGIN_MM of its centre (a skin lesion, a nipple, chest wall
+or bowel) is not a lung nodule: it is left out of the list, the flag and the top score, and the model detail says
+how many were left out. Juxtapleural nodules keep their centre inside that margin. LUNA16 nodules all lie in the
+lungs, so the filter can only remove false positives there (the CPM above was measured before it was added).
 """
 from __future__ import annotations
 
@@ -83,6 +88,7 @@ AICAC_RELEASE = "v1.0.0"
 NODULE_THRESHOLD = float(os.environ.get("CHEST_NODULE_THRESHOLD", "0.5738"))
 NODULE_REPORT_FLOOR = 0.0612  # ~4 FP/scan on subset0 (sensitivity 0.973): listed unflagged for review
 NODULE_MAX_LISTED = 10
+LUNG_MARGIN_MM = 5.0  # lung must lie within (nodule radius + this) of a candidate's centre
 CROP_MARGIN_MM = 20.0
 SIZE_BANDS = [(6.0, "<6 mm"), (8.0, "6-<8 mm"), (15.0, "8-<15 mm"), (float("inf"), ">=15 mm")]
 CAC_BANDS = [(1, "0 (no CAC)"), (100, "1-99 (mild)"), (400, "100-399 (moderate)"), (float("inf"), ">=400 (severe)")]
@@ -240,7 +246,21 @@ def detect_nodules(series: Series, roi_mask: np.ndarray | None = None) -> list[d
             for i in order]
 
 
-def _nodule_findings(series: Series, dets: list[dict], lobes: np.ndarray | None, mask_mid_x: float | None):
+def in_lung(series: Series, centre_lps, diameter_mm: float, lung: np.ndarray | None) -> bool:
+    """Whether any lung voxel lies within the candidate's radius plus LUNG_MARGIN_MM of its centre (True when
+    there is no usable lung mask, so nothing is dropped on a failed segmentation)."""
+    if lung is None or not lung.any():
+        return True
+    shape = np.array(lung.shape)
+    z, y, x = np.clip(np.round(world_to_zyx(series, centre_lps)).astype(int), 0, shape - 1)
+    r = np.maximum(1, np.ceil((diameter_mm / 2.0 + LUNG_MARGIN_MM) / np.array(series.spacing)).astype(int))
+    return bool(lung[max(z - r[0], 0):z + r[0] + 1, max(y - r[1], 0):y + r[1] + 1, max(x - r[2], 0):x + r[2] + 1].any())
+
+
+def _nodule_findings(series: Series, dets: list[dict], lobes: np.ndarray | None, mask_mid_x: float | None,
+                     lung: np.ndarray | None = None):
+    lung = lobes if lobes is not None else lung
+    dets = [d for d in dets if in_lung(series, d["centre_lps"], float(np.mean(d["size_mm"])), lung)]
     findings, evidence = [], []
     thr = NODULE_THRESHOLD
     top = dets[0]["score"] if dets else 0.0
@@ -569,14 +589,19 @@ def analyze(series: Series) -> dict:
         t0 = time.monotonic()
         try:
             dets = detect_nodules(series, None if lobes is not None else mask)
-            f, ev = _nodule_findings(series, dets, lobes, mid_x)
+            f, ev = _nodule_findings(series, dets, lobes, mid_x, mask)
+            lung = lobes if lobes is not None else mask
+            outside = sum(1 for d in dets if d["score"] >= NODULE_REPORT_FLOOR
+                          and not in_lung(series, d["centre_lps"], float(np.mean(d["size_mm"])), lung))
             findings += f
             evidence += ev
             det: _NoduleDetector = _cached("nodules", _NoduleDetector)
             models[NODULE_MODEL] = {"version": det.version, "seconds": round(time.monotonic() - t0, 2),
                                     "state": "completed",
                                     "detail": f"{len(dets)} raw detections (score >= 0.02); operating point "
-                                              f"{NODULE_THRESHOLD} (~1 FP/scan on held-out LUNA16 subset0)"}
+                                              f"{NODULE_THRESHOLD} (~1 FP/scan on held-out LUNA16 subset0)"
+                                              + (f"; {outside} candidate(s) outside the lungs left out" if outside
+                                                 else "")}
         except Exception as e:  # noqa: BLE001
             _fail(models, NODULE_MODEL, "lung_nodule_ct_detection", t0, e)
 

@@ -126,6 +126,27 @@ def _decode_dicom(data: bytes) -> Image.Image:
     return Image.fromarray(a8, "L").convert("RGB")
 
 
+# Hounsfield windows (centre, width) a reader switches between on CT
+CT_WINDOWS = {"lung": (-600, 1500), "soft": (40, 400), "bone": (400, 1800), "brain": (40, 80), "subdural": (75, 215)}
+
+
+def decode_ct(data: bytes, window: str) -> Image.Image:
+    """One CT slice in a named Hounsfield window (lung, soft tissue, bone, brain or subdural)."""
+    import pydicom
+    from pydicom.pixels import apply_modality_lut
+
+    centre, width = CT_WINDOWS[window]
+    try:
+        ds = pydicom.dcmread(io.BytesIO(data), force=True)
+        hu = apply_modality_lut(ds.pixel_array, ds).astype(np.float32)
+    except Exception as e:  # noqa: BLE001
+        raise DecodeError("Could not decode this CT slice") from e
+    if hu.ndim > 2:
+        hu = hu[0]
+    a = np.clip((hu - (centre - width / 2)) / width, 0, 1) * 255
+    return Image.fromarray(a.astype(np.uint8), "L")
+
+
 def png_bytes(im: Image.Image) -> bytes:
     out = io.BytesIO()
     im.save(out, format="PNG")
@@ -193,8 +214,12 @@ def _serialize(ds) -> bytes:
     return out.getvalue()
 
 
-def to_dicom(im: Image.Image, label: str = "Chest X-ray (imported)") -> bytes:
+def to_dicom(im: Image.Image, label: str = "Chest X-ray (imported)", body_part: str = "CHEST") -> bytes:
     ds = _base_dataset("Imported image", None, label)
+    if body_part:
+        ds.BodyPartExamined = body_part
+    elif "BodyPartExamined" in ds:
+        del ds.BodyPartExamined
     ds.SeriesNumber = 1
     _attach_pixels(ds, im, color=False)
     return _serialize(ds)

@@ -5,7 +5,7 @@
  * worklist reading order; the image fills the page on black; a resizable panel holds Summary, Findings, Models,
  * Report and Activity. At 1024 px and below the panel stacks under the image.
  *
- * Keys: J next study · K previous · H evidence map · R regions · I invert · + and − zoom · 0 reset view ·
+ * Keys: J next study · K previous · ↑ ↓ CT slices · H evidence map · R regions · I invert · + and − zoom · 0 reset view ·
  * C compare with the latest earlier study · ? shortcuts.
  */
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
@@ -39,7 +39,7 @@ import {
   contextLine, CriticalResultDialog, FollowUpDialog, ReviewProvider, ShortcutsDialog, type Review,
 } from "@/components/review";
 import { Priority } from "@/components/ui";
-import { DEFAULT_VIEW, Viewer, ViewerToolbar, ZOOM, type View } from "@/components/viewer";
+import { DEFAULT_VIEW, resetView, sliceOf, useStack, Viewer, ViewerToolbar, ZOOM, type View } from "@/components/viewer";
 import { api, type Study } from "@/lib/api";
 import { useMe } from "@/lib/me";
 import { exam, needsSeries, readingOrder } from "@/lib/studies";
@@ -186,6 +186,7 @@ function StudyPage({ id }: { id: string }) {
   const isNarrow = useMediaQuery("(max-width: 1024px)");
   const panel = useResizable({ defaultSize: 460, minSize: 360, maxSize: 680 });
   const latestPrior = study?.priors?.[0]?.id ?? null;
+  const stack = useStack(study);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -200,7 +201,11 @@ function StudyPage({ id }: { id: string }) {
       else if (k === "i") setView((v) => ({ ...v, invert: !v.invert }));
       else if (k === "+" || k === "=") setView((v) => ({ ...v, zoom: Math.min(ZOOM.max, v.zoom + ZOOM.step) }));
       else if (k === "-") setView((v) => ({ ...v, zoom: Math.max(ZOOM.min, v.zoom - ZOOM.step) }));
-      else if (k === "0") setView((v) => ({ ...DEFAULT_VIEW, heat: v.heat, boxes: v.boxes }));
+      else if (k === "0") setView((v) => resetView(v));
+      else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && stack && !compare) {
+        const step = e.key === "ArrowUp" ? 1 : -1;
+        setView((v) => ({ ...v, slice: Math.max(0, Math.min(stack.count - 1, sliceOf(stack, v) + step)) }));
+      }
       else if (k === "c" && latestPrior && !isNarrow) setCompare((c) => (c ? null : latestPrior));
       else if (e.key === "?") setDialog("keys");
       else return;
@@ -208,7 +213,7 @@ function StudyPage({ id }: { id: string }) {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [order.next, order.prev, router, importing, dialog, latestPrior, isNarrow]);
+  }, [order.next, order.prev, router, importing, dialog, latestPrior, isNarrow, stack, compare]);
 
   async function rerun() {
     try {
@@ -294,9 +299,9 @@ function StudyPage({ id }: { id: string }) {
 
   const viewer = study ? (
     <>
-      <Viewer study={study} view={view} setView={setView} height={isNarrow ? "min(52vh, 520px)" : "100%"} />
+      <Viewer study={study} view={view} setView={setView} stack={stack} height={isNarrow ? "min(52vh, 520px)" : "100%"} />
       <Divider />
-      <ViewerToolbar study={study} view={view} setView={setView} />
+      <ViewerToolbar study={study} view={view} setView={setView} stack={stack} />
     </>
   ) : <Skeleton height={isNarrow ? 360 : 600} />;
 
@@ -310,6 +315,7 @@ function StudyPage({ id }: { id: string }) {
     update: (patch) => setStudy({ ...study, ...patch }),
     openCritical: () => setDialog("critical"), openFollowUp: () => setDialog("followup"),
     compare, setCompare, canCompare: !isNarrow, followups,
+    showSlice: stack ? (n: number) => { setCompare(null); setView((v) => ({ ...v, slice: n, boxes: true })); } : undefined,
   } : null;
 
   return (
@@ -329,10 +335,10 @@ function StudyPage({ id }: { id: string }) {
               <VStack gap={0} style={styles.fill}>
                 <StackItem size="fill" style={styles.fill}>
                   {study && compare ? <Compare study={study} priorId={compare} view={view} setView={setView} onClose={() => setCompare(null)} />
-                    : study ? <Viewer study={study} view={view} setView={setView} height="100%" /> : <Skeleton height="100%" />}
+                    : study ? <Viewer study={study} view={view} setView={setView} stack={stack} height="100%" /> : <Skeleton height="100%" />}
                 </StackItem>
                 <Divider />
-                {study && <ViewerToolbar study={study} view={view} setView={setView} />}
+                {study && <ViewerToolbar study={study} view={view} setView={setView} stack={compare ? null : stack} />}
               </VStack>
             )}
           </LayoutContent>

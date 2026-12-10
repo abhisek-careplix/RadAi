@@ -16,6 +16,7 @@ import { Token } from "@astryxdesign/core/Token";
 import { PriorityCallout } from "@/components/module";
 import { CriticalResult, Priors, StudyFollowUps, Verdict } from "@/components/review";
 import { Bar, GateToken, Section } from "@/components/ui";
+import { findingName } from "@/lib/studies";
 import { api, type Measured, type ModuleFinding, type Study } from "@/lib/api";
 import { SCREENING } from "@/lib/features";
 
@@ -175,9 +176,9 @@ function XraydarFindings({ findings, urgency }: { findings: ModuleFinding[]; urg
       <VStack gap={3}>
         {shown.map((f) => (
           <VStack gap={1} key={f.name}>
-            <Bar name={`${f.name}${f.flag && f.urgency ? ` · ${f.urgency}` : ""}`} value={f.score} strong={f.flag}
+            <Bar name={`${findingName(f.name)}${f.flag && f.urgency ? ` · ${f.urgency}` : ""}`} value={f.score} strong={f.flag}
               threshold={f.threshold} />
-            {f.flag && <Verdict item={f.name} />}
+            {f.flag && <Verdict item={f.name} what={findingName(f.name)} />}
           </VStack>
         ))}
       </VStack>

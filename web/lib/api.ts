@@ -29,9 +29,15 @@ export type SecondOpinion = {
 export type Measured = { auc?: number; auc_ci?: [number, number]; n?: number; sensitivity?: number; specificity?: number; threshold?: number; coverage?: string } | null;
 export type PanelRead = { status: string; name: string; tb_likelihood?: number; abnormal?: boolean; key_finding?: string; seconds?: number; detail?: string; measured?: Measured };
 
+/** Priority as served: clinical reasons, governance notes apart, and whether a gate-cleared model flagged a
+ * time-critical finding (those studies are read first of all). */
+export type Triage = { priority: string; reasons: string[]; notes?: string[]; critical?: boolean };
+
 export type ModuleFinding = {
   name: string; score: number; threshold: number; flag: boolean; model?: string; version?: string; validated?: boolean;
   detail?: string; location?: string; diameter_mm?: number; volume_ml?: number; task?: string; urgency?: string;
+  /** CT: the slice the finding sits on (feet to head) and its box in mm from the volume corner, z0 y0 x0 z1 y1 x1 */
+  slice?: number; box_zyx_mm?: number[];
   gates?: { validated: boolean; performance_gate: boolean; licence_gate: boolean; reasons: string[]; name?: string };
 };
 
@@ -41,14 +47,14 @@ export type Result = {
   measurements?: Record<string, { value: number; unit?: string; model?: string; detail?: string }>;
   notes?: string[];
   evidence?: { slice: number; kind: string; label: string }[];
-  series?: Json;
+  series?: Json & { spacing_mm?: number[]; shape?: number[] };
   mode: string; engine_version: string; validated_for_clinical_use: boolean;
   quality: { status: string; reason: string; projection?: string; image_quality?: string };
   second_opinion: SecondOpinion | null;
   tb: TB | null;
   tb_shadow: ShadowTB[];
   disagreements: { source: string; escalates: boolean; detail: string }[];
-  triage: { priority: string; reasons: string[] };
+  triage: Triage;
   regions: Region[];
   heatmap_source?: string;
   observations: Score[];
@@ -85,7 +91,7 @@ export type Study = {
   study_instance_uid: string;
   ohif_url: string;
   status: string;
-  triage: { priority: string; reasons: string[] } | null;
+  triage: Triage | null;
   tb: TB | null;
   report_status: string | null;
   /** the last person to save or sign the report ("" for the AI draft) */

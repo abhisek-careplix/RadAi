@@ -66,7 +66,21 @@ export function detail(r: string): string {
   return rest;
 }
 
+/** A gate-cleared model flagged a time-critical finding (a bleed, a pneumothorax): read it before anything else. */
+export function critical(s: Study): boolean {
+  return !!s.triage?.critical && group(s) === "first";
+}
+
+/** The studies of one group in reading order: time-critical first, then as listed (newest first). */
+export function inGroup(studies: Study[], key: Group): Study[] {
+  return studies.filter((s) => group(s) === key).sort((a, b) => Number(critical(b)) - Number(critical(a)));
+}
+
 /** Reading order across the worklist groups: the order "Next study" follows. */
 export function readingOrder(studies: Study[]): Study[] {
-  return GROUPS.flatMap((g) => studies.filter((s) => group(s) === g.key));
+  return GROUPS.flatMap((g) => inGroup(studies, g.key));
 }
+
+/** Model labels a reader would not recognise, said plainly (the model's own name stays in the data). */
+const PLAIN: Record<string, string> = { Object: "Foreign object or device" };
+export const findingName = (name: string) => PLAIN[name] || name;

@@ -32,7 +32,7 @@ import { ListTodo, Upload } from "lucide-react";
 import { ImportDialog } from "@/components/import-dialog";
 import { contextLine } from "@/components/review";
 import { api, type Study } from "@/lib/api";
-import { clean, DOT, EXAM, exam, GROUPS, group, needsSeries, reason, thumb, type Group } from "@/lib/studies";
+import { clean, critical, DOT, EXAM, exam, findingName, GROUPS, group, inGroup, needsSeries, reason, thumb, type Group } from "@/lib/studies";
 
 const styles: Record<string, CSSProperties> = {
   fill: { height: "100%", minHeight: 0 },
@@ -66,7 +66,7 @@ function who(s: Study): string {
 function Rows({ studies, selectedId, onSelect, onOpen }: {
   studies: Study[]; selectedId: string | null; onSelect: (id: string) => void; onOpen: (id: string) => void;
 }) {
-  const groups = GROUPS.map((g) => ({ ...g, items: studies.filter((s) => group(s) === g.key) })).filter((g) => g.items.length);
+  const groups = GROUPS.map((g) => ({ ...g, items: inGroup(studies, g.key) })).filter((g) => g.items.length);
   if (!groups.length) {
     return <EmptyState title="No studies match" description="Clear the search or the exam filter, or import a study."
       icon={<ListTodo aria-hidden />} />;
@@ -89,6 +89,7 @@ function Rows({ studies, selectedId, onSelect, onOpen }: {
                 startContent={<Thumbnail src={thumb(s.id, 128)} alt={`${exam(s)} image`} label={s.label} />}
                 endContent={
                   <HStack gap={3} vAlign="center">
+                    {critical(s) && <Token size="sm" color="red" label="Time-critical" />}
                     <StatusDot variant={DOT[g.key]} label={g.label} isPulsing={g.key === "analysing"} />
                     <Timestamp value={s.created_at} format="relative_short" />
                   </HStack>
@@ -128,6 +129,7 @@ function Inspector({ id, summary, onRerun }: { id: string; summary: Study; onRer
         <HStack gap={2} vAlign="center" wrap="wrap">
           <StatusDot variant={DOT[g]} label={GROUPS.find((x) => x.key === g)!.label} />
           <Text type="label">{GROUPS.find((x) => x.key === g)!.label}</Text>
+          {critical(s) && <Token size="sm" color="red" label="Time-critical" />}
           <Token size="sm" label={exam(s)} />
           {s.report_status === "reviewed"
             ? <Token size="sm" color="green" label={`Signed${s.report?.reviewer ? ` by ${s.report.reviewer}` : ""}`} />
@@ -151,7 +153,7 @@ function Inspector({ id, summary, onRerun }: { id: string; summary: Study; onRer
           description="This CT has too few images for the AI. Import the series as a zip or all of its DICOM files." />
       )}
 
-      {(s.triage?.reasons?.length || 0) > 1 && (
+      {(s.triage?.reasons?.length || 0) > 0 && (
         <VStack gap={1}>
           <Heading level={3}>Why this priority</Heading>
           <List density="compact">
@@ -169,7 +171,7 @@ function Inspector({ id, summary, onRerun }: { id: string; summary: Study; onRer
                 endContent={<Token size="sm" color={tb.validated ? "green" : "gray"} label={tb.validated ? "Gate-cleared" : "Research only"} />} />
             )}
             {flagged.map((f, i) => (
-              <ListItem key={`${f.name}-${i}`} label={f.name}
+              <ListItem key={`${f.name}-${i}`} label={findingName(f.name)}
                 description={[f.diameter_mm ? `${f.diameter_mm.toFixed(0)} mm` : "", f.location || "", f.urgency || "", `score ${f.score.toFixed(2)}`].filter(Boolean).join(" · ")}
                 endContent={<Token size="sm" color={f.validated ? "green" : "gray"} label={f.validated ? "Gate-cleared" : "Research only"} />} />
             ))}
@@ -218,7 +220,7 @@ export default function Worklist() {
   }, [studies, query, examFilter]);
 
   // reading order: the order the groups show them in
-  const ordered = useMemo(() => GROUPS.flatMap((g) => visible.filter((s) => group(s) === g.key)), [visible]);
+  const ordered = useMemo(() => GROUPS.flatMap((g) => inGroup(visible, g.key)), [visible]);
   const selected = (studies || []).find((s) => s.id === selectedId) ?? ordered[0] ?? null;
 
   const select = (id: string) => { setSelectedId(id); if (isNarrow) setSheet(true); };

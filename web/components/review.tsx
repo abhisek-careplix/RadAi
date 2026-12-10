@@ -38,6 +38,8 @@ export type Review = {
   canCompare: boolean;
   /** bumps when a follow-up is added, so lists reload */
   followups: number;
+  /** CT: show slice n in the viewer (absent for studies that are not a slice stack) */
+  showSlice?: (n: number) => void;
 };
 
 const ReviewContext = createContext<Review | null>(null);
@@ -347,7 +349,7 @@ const KEYS: { group: string; rows: [string, string][] }[] = [
   {
     group: "Study", rows: [
       ["j", "Next study in reading order"], ["k", "Previous study"], ["h", "Evidence map on or off"], ["r", "Regions on or off"],
-      ["i", "Invert"], ["plus", "Zoom in"], ["-", "Zoom out"], ["0", "Reset the view"], ["c", "Compare with the patient's most recent other study"],
+      ["up", "Next CT slice, towards the head"], ["down", "Previous CT slice, towards the feet"], ["i", "Invert"], ["plus", "Zoom in"], ["-", "Zoom out"], ["0", "Reset the view"], ["c", "Compare with the patient's most recent other study"],
       ["shift+/", "These shortcuts"],
     ],
   },

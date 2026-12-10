@@ -27,7 +27,7 @@ from .db import Analysis, AuditEvent, Feedback, FollowUp, Report, Screening, Ses
 from .orthanc import orthanc
 from .engine import registry as engine_registry
 from . import modules
-from .engine import screen, track
+from .engine import present, screen, track
 from .engine.run import analyze
 
 s = get_settings()
@@ -73,7 +73,7 @@ def study_json(st: Study, full: bool = False, communicated_at: str | None = None
         "study_instance_uid": st.study_instance_uid,
         "ohif_url": orthanc().ohif_url(st.study_instance_uid),
         "status": last.status if last else "new",
-        "triage": (last.result or {}).get("triage") if last and last.status == "completed" else None,
+        "triage": present.view(last.result) if last and last.status == "completed" else None,
         "tb": (last.result or {}).get("tb") if last and last.status == "completed" else None,
         "report_status": st.report.status if st.report else None,
         "report_by": st.report.reviewer if st.report else "",  # the last person to save or sign it
@@ -96,7 +96,7 @@ def report_json(rep: Report) -> dict:
 def analysis_json(a: Analysis) -> dict:
     return {"id": a.id, "status": a.status, "created_at": a.created_at.isoformat(),
             "finished_at": a.finished_at.isoformat() if a.finished_at else None,
-            "error": a.error, "result": a.result,
+            "error": a.error, "result": {**a.result, "triage": present.view(a.result)} if a.result else a.result,
             "has_heatmap": bool((a.result or {}).get("heatmap_source")) and a.status == "completed"}
 
 
@@ -276,7 +276,10 @@ def store_xray(session: Session, file: UploadFile, module: str = "") -> Study:
         stored = store_dicoms(data)
         if not stored:
             raise HTTPException(422, "The zip contains no DICOM files")
-        st = register(session, max(stored, key=stored.get), source="upload", module=module)
+        try:
+            st = register(session, max(stored, key=stored.get), source="upload", module=module)
+        except Unsupported as e:
+            raise HTTPException(422, str(e)) from None
         queue_analysis(session, st)
         return st
     if len(data) > s.max_upload_mb * 1024 * 1024:
@@ -286,9 +289,13 @@ def store_xray(session: Session, file: UploadFile, module: str = "") -> Study:
     except imaging.DecodeError as e:
         raise HTTPException(422, str(e)) from None
     dicom = imaging.to_part10(data) if imaging.is_dicom(data) else imaging.to_dicom(
-        im, f"{modules.MODULES.get(module or 'chest_xray', 'Chest X-ray')} (imported)")
+        im, f"{modules.MODULES.get(module or 'chest_xray', 'Chest X-ray')} (imported)",
+        body_part="CHEST" if (module or "chest_xray") == "chest_xray" else "")
     stored = orthanc().store(dicom)
-    st = register(session, stored["ParentStudy"], source="upload", module=module)
+    try:
+        st = register(session, stored["ParentStudy"], source="upload", module=module)
+    except Unsupported as e:
+        raise HTTPException(422, str(e)) from None
     queue_analysis(session, st)
     return st
 
@@ -352,7 +359,10 @@ def study_from_parts(body: FromParts, session: Session = Depends(db), user: str 
         orthanc().study(body.orthanc_study_id)
     except Exception:  # noqa: BLE001
         raise HTTPException(404, "No such study in the PACS: upload its parts first") from None
-    st = register(session, body.orthanc_study_id, source="upload", module=body.module)
+    try:
+        st = register(session, body.orthanc_study_id, source="upload", module=body.module)
+    except Unsupported as e:
+        raise HTTPException(422, str(e)) from None
     if not st.analyses:
         session.add(AuditEvent(study_id=st.id, actor=user or "anonymous", kind="uploaded",
                                payload={"parts": True, "module": st.module}))
@@ -361,7 +371,12 @@ def study_from_parts(body: FromParts, session: Session = Depends(db), user: str 
     return study_json(load_study(session, st.id))
 
 
+class Unsupported(Exception):
+    """A study no CarePlix module reads (a nuclear medicine scan, an abdominal CT, an MRI...)."""
+
+
 def register(session: Session, orthanc_study_id: str, source: str, module: str = "") -> Study:
+    """A study row for an Orthanc study. Raises Unsupported when no module reads it and none was chosen."""
     existing = session.scalar(select(Study).where(Study.orthanc_study_id == orthanc_study_id))
     if existing:
         return existing
@@ -371,14 +386,15 @@ def register(session: Session, orthanc_study_id: str, source: str, module: str =
     tags = info.get("MainDicomTags", {})
     if not module:
         ser = (o.series(orthanc_study_id) or [{}])[0].get("MainDicomTags", {})
-        module = modules.detect(ser.get("Modality", modality), ser.get("BodyPartExamined", ""),
-                                ser.get("SeriesDescription", ""), ser.get("ProtocolName", ""),
-                                tags.get("StudyDescription", ""))
-    if module == "unknown":
-        module = "chest_xray" if modality != "CT" else "chest_ct"
-    if modality == "CT" and module in ("head_ct", "chest_ct"):  # show a middle slice, not the first
-        ser = o.series(orthanc_study_id)[0]
-        inst = ser["Instances"][len(ser["Instances"]) // 2]
+        what = (ser.get("Modality", modality), ser.get("BodyPartExamined", ""), ser.get("SeriesDescription", ""),
+                ser.get("ProtocolName", ""), tags.get("StudyDescription", ""))
+        module = modules.detect(*what)
+        if module == "unknown":
+            raise Unsupported(modules.unsupported(*what))
+    if modality == "CT" and module in ("head_ct", "chest_ct"):  # show the middle slice in patient order
+        ordered = ct_slices(orthanc_study_id)
+        if ordered:
+            inst = ordered[len(ordered) // 2]
     st = Study(orthanc_study_id=orthanc_study_id, orthanc_instance_id=inst,
                study_instance_uid=tags.get("StudyInstanceUID", ""),
                label=(tags.get("StudyDescription") or modules.MODULES.get(module, "Chest X-ray"))[:200],
@@ -427,6 +443,71 @@ def study_thumb(study_id: str, size: int = 160, session: Session = Depends(db)) 
     return _image_response(study_id, session, max(64, min(size, 640)), "JPEG")
 
 
+@lru_cache(maxsize=64)
+def ct_slices(orthanc_study_id: str) -> tuple[str, ...]:
+    """Instance ids of a study's CT series in the CT service's slice order, so slice n here is slice n in every
+    finding: the largest series (the one it reads), sorted along the slice normal, feet to head (ct/app/series.py)."""
+    import numpy as np
+
+    o = orthanc()
+    sers = o.series(orthanc_study_id)
+    if not sers:
+        return ()
+    items = []
+    for inst in o.series_instances(sers[0]["ID"]):
+        tags = inst.get("MainDicomTags", {})
+        try:
+            pos = np.array([float(v) for v in tags["ImagePositionPatient"].split("\\")])
+            iop = np.array([float(v) for v in tags["ImageOrientationPatient"].split("\\")])
+        except (KeyError, ValueError):
+            continue
+        items.append((inst["ID"], pos, iop))
+    if not items:
+        return tuple(sers[0]["Instances"])
+    normal = np.cross(items[0][2][:3], items[0][2][3:])
+    items.sort(key=lambda it: float(np.dot(normal, it[1])))
+    return tuple(i for i, _, _ in items)
+
+
+CT_WINDOW_SETS = {"chest_ct": ["lung", "soft", "bone"], "head_ct": ["brain", "subdural", "bone"]}
+
+
+@app.get("/api/studies/{study_id}/slices")
+def study_slices(study_id: str, session: Session = Depends(db)) -> dict:
+    """How many slices a CT study has in reading order, the one shown first, and its windows."""
+    st = load_study(session, study_id)
+    if st.modality != "CT" or st.module not in CT_WINDOW_SETS:
+        return {"count": 0, "start": 0, "windows": []}
+    ids = ct_slices(st.orthanc_study_id)
+    start = ids.index(st.orthanc_instance_id) if st.orthanc_instance_id in ids else len(ids) // 2
+    return {"count": len(ids), "start": start, "windows": CT_WINDOW_SETS[st.module]}
+
+
+@lru_cache(maxsize=1024)
+def _ct_slice(instance_id: str, window: str, side: int) -> bytes:
+    im = imaging.decode_ct(orthanc().instance_file(instance_id), window)
+    im.thumbnail((side, side))
+    buf = io.BytesIO()
+    im.save(buf, format="JPEG", quality=90)
+    return buf.getvalue()
+
+
+@app.get("/api/studies/{study_id}/slices/{n}")
+def study_slice(study_id: str, n: int, window: str = "soft", size: int = 1024, session: Session = Depends(db)) -> Response:
+    """Slice n (feet to head, the numbering every CT finding uses) in a Hounsfield window."""
+    st = load_study(session, study_id)
+    ids = ct_slices(st.orthanc_study_id) if st.modality == "CT" else ()
+    if not 0 <= n < len(ids):
+        raise HTTPException(404, "No such slice")
+    if window not in imaging.CT_WINDOWS:
+        raise HTTPException(422, f"Window is one of {', '.join(imaging.CT_WINDOWS)}")
+    try:
+        data = _ct_slice(ids[n], window, max(64, min(size, 2048)))
+    except imaging.DecodeError as e:
+        raise HTTPException(422, str(e)) from None
+    return Response(data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
 @app.get("/api/analyses/{analysis_id}/heatmap")
 def heatmap(analysis_id: str, session: Session = Depends(db)) -> Response:
     a = session.get(Analysis, analysis_id)
@@ -453,6 +534,9 @@ def queue_analysis(session: Session, st: Study) -> Analysis:
 
 
 RUN_LOCK = threading.Lock()  # one analysis at a time on an instance, as the single worker thread did
+# Each self-invoked analysis holds one of the instance's request slots until it finishes, and analyses run one at a
+# time anyway (RUN_LOCK): let at most two hold a slot, so a batch of imports never takes the slots readers need.
+INVOKE_SLOTS = threading.BoundedSemaphore(2)
 
 
 def submit(analysis_id: str) -> None:
@@ -469,14 +553,15 @@ def _self_invoke(analysis_id: str) -> None:
 
     import httpx
 
-    headers = {}
-    if s.self_auth == "google":
-        from .gcp import audience, id_token
-
-        headers["Authorization"] = f"Bearer {id_token(audience(s.self_url))}"
     try:
-        r = httpx.post(f"{s.self_url.rstrip('/')}/api/internal/analyses/{analysis_id}/run", headers=headers,
-                       timeout=httpx.Timeout(3600, connect=20))
+        with INVOKE_SLOTS:  # wait for a slot first, so the ID token is fresh when the request goes
+            headers = {}
+            if s.self_auth == "google":
+                from .gcp import audience, id_token
+
+                headers["Authorization"] = f"Bearer {id_token(audience(s.self_url))}"
+            r = httpx.post(f"{s.self_url.rstrip('/')}/api/internal/analyses/{analysis_id}/run", headers=headers,
+                           timeout=httpx.Timeout(3600, connect=20))
         r.raise_for_status()
     except (httpx.ConnectError, httpx.HTTPStatusError):  # never reached the handler: run it here instead
         logging.getLogger("radai").exception("self-invoke failed for %s; running in this process", analysis_id)
@@ -1169,6 +1254,8 @@ def orthanc_stable_study(ev: OrthancEvent, session: Session = Depends(db)) -> di
         st = register(session, ev.study, source="pacs")
     except LookupError:
         return {"status": "ignored", "detail": "no image instances"}
+    except Unsupported as e:
+        return {"status": "ignored", "detail": str(e)}
     if s.auto_analyze:
         queue_analysis(session, st)
     return {"status": "queued" if s.auto_analyze else "registered", "id": st.id}

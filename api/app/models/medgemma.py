@@ -25,8 +25,12 @@ verified list. If the TB decision is "indeterminate", say the screening result i
 radiologist review. If it is "positive", say radiographic features that can be seen in pulmonary
 tuberculosis were flagged and that microbiological confirmation is required; never state that the patient
 has TB. If it is "negative", say no radiographic features of TB were flagged by the screening model.
+Each entry in other_findings is an AI screening flag awaiting radiologist confirmation: write "flagged by the
+findings model" (and "a research-only model" when validated_for_clinical_use is false), never "there is
+evidence of" or any wording that states the finding is present. Do not describe devices, lines, tubes or
+anatomy beyond what the quality notes say.
 
-Verified findings (from CarePlix's validated pipeline):
+Verified findings (from CarePlix's pipeline):
 {verified}
 
 Return JSON with:

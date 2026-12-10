@@ -1,10 +1,11 @@
 "use client";
 
 import { Banner } from "@astryxdesign/core/Banner";
-import { VStack } from "@astryxdesign/core/Layout";
+import { Button } from "@astryxdesign/core/Button";
+import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import { CriticalResult, Priors, StudyFollowUps, Verdict } from "@/components/review";
+import { CriticalResult, Priors, StudyFollowUps, useReview, Verdict } from "@/components/review";
 import { Bar, GateToken, Section } from "@/components/ui";
 import { MODULES, type ModuleFinding, type Result, type Study } from "@/lib/api";
 import { clean, detail } from "@/lib/studies";
@@ -22,10 +23,11 @@ function value(m: { value: number }): string {
 export function PriorityCallout({ r, empty }: { r: Result; empty: string }) {
   const p = r.triage.priority;
   const status = p === "review first" ? "error" : p === "routine" ? "success" : "warning";
+  const notes = r.triage.notes || [];
   return (
     <VStack gap={2}>
       <Banner status={status} collapsible={false}
-        title={`${p.charAt(0).toUpperCase()}${p.slice(1)}`}
+        title={`${p.charAt(0).toUpperCase()}${p.slice(1)}${r.triage.critical && p === "review first" ? " · time-critical finding" : ""}`}
         description="Decision support only. The reading clinician decides; nothing is acted on automatically.">
         {r.triage.reasons.length ? (
           <List density="compact">
@@ -35,6 +37,9 @@ export function PriorityCallout({ r, empty }: { r: Result; empty: string }) {
             ))}
           </List>
         ) : <Text type="body" color="secondary">{empty}</Text>}
+        {notes.length > 0 && (
+          <Text type="supporting" color="secondary">Model status: {notes.join(" ")}</Text>
+        )}
       </Banner>
       <Verdict item="priority" what="the suggested priority" />
     </VStack>
@@ -44,6 +49,8 @@ export function PriorityCallout({ r, empty }: { r: Result; empty: string }) {
 /** Summary for bone X-ray, head CT and chest CT studies: findings with gate status, measurements, follow-ups. */
 export function ModuleSummary({ study }: { study: Study }) {
   const r = study.analysis!.result!;
+  const rv = useReview();
+  const show = rv?.showSlice;
   const findings = r.findings || [];
   const meas = Object.entries(r.measurements || {});
 
@@ -63,7 +70,12 @@ export function ModuleSummary({ study }: { study: Study }) {
                 name={[f.name, f.diameter_mm ? `${f.diameter_mm.toFixed(0)} mm` : "", f.volume_ml ? `${f.volume_ml.toFixed(1)} ml` : "", f.location || ""].filter(Boolean).join(" · ")}
                 value={f.score} strong={f.flag} threshold={f.threshold}
                 note={[`threshold ${f.threshold.toFixed(2)}`, f.model, f.detail].filter(Boolean).join(" · ")} />
-              <GateToken validated={f.validated} />
+              <HStack gap={2} vAlign="center" wrap="wrap">
+                <GateToken validated={f.validated} />
+                {show && f.flag && typeof f.slice === "number" && (
+                  <Button size="sm" variant="secondary" label={`Show on slice ${f.slice + 1}`} onClick={() => show(f.slice!)} />
+                )}
+              </HStack>
               {f.flag && <Verdict item={findingItem(f)} what={f.name} />}
             </VStack>
           ))}
@@ -82,10 +94,11 @@ export function ModuleSummary({ study }: { study: Study }) {
       )}
 
       {(r.evidence?.length || 0) > 0 && (
-        <Section title="Slices to look at" aside="open in OHIF to scroll to them">
+        <Section title="Slices to look at" aside={show ? "select one to show it" : "open in OHIF to scroll to them"}>
           <List density="compact" hasDividers>
             {r.evidence!.slice(0, 8).map((e, i) => (
-              <ListItem key={i} label={e.label} endContent={<Text type="supporting" color="secondary">slice {e.slice}</Text>} />
+              <ListItem key={i} label={e.label} onClick={show ? () => show(e.slice) : undefined}
+                endContent={<Text type="supporting" color="secondary">slice {e.slice + 1}</Text>} />
             ))}
           </List>
         </Section>
