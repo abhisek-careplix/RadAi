@@ -1,5 +1,5 @@
-"""PostgreSQL schema: screenings (step 1, phone), studies (one per Orthanc X-ray study), analyses (one per model
-run), reports and the audit trail."""
+"""PostgreSQL schema: studies (one per Orthanc study), analyses (one per model run), reports with their addenda, the
+radiologist's verdict on each AI finding, follow-ups, the audit trail, and Phase 2 screenings (phone)."""
 from __future__ import annotations
 
 import uuid
@@ -58,11 +58,30 @@ class Report(Base):
     status: Mapped[str] = mapped_column(String(16), default="draft")  # draft | reviewed
     reviewer: Mapped[str] = mapped_column(String(120), default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+    signed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # A signed report is final: corrections are appended as addenda [{text, by, at}], never edited in place.
+    addenda: Mapped[list] = mapped_column(JSON, default=list)
     study: Mapped[Study] = relationship(back_populates="report")
 
 
+class Feedback(Base):
+    """A reader's verdict on one AI output of one analysis: agree or disagree, with an optional note.
+
+    `item` is "priority" for the suggested priority, otherwise the finding's name. One row per reader per item;
+    every change is also appended to the audit trail."""
+    __tablename__ = "feedback"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    study_id: Mapped[str] = mapped_column(ForeignKey("studies.id", ondelete="CASCADE"), index=True)
+    analysis_id: Mapped[str] = mapped_column(String(32), index=True)
+    item: Mapped[str] = mapped_column(String(160))
+    verdict: Mapped[str] = mapped_column(String(16))  # agree | disagree
+    note: Mapped[str] = mapped_column(Text, default="")
+    reader: Mapped[str] = mapped_column(String(120))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
 class Screening(Base):
-    """Step 1: one person screened by a health worker (symptoms, risk groups, solicited coughs).
+    """Phase 2 (off unless FEATURES=screening): one person screened by a health worker (symptoms, risk groups, solicited coughs).
 
     Pseudonymous by design: a programme reference, never a name or phone number."""
     __tablename__ = "screenings"
@@ -131,3 +150,5 @@ def init_db() -> None:
         c.execute(text("ALTER TABLE audit_events ALTER COLUMN study_id DROP NOT NULL"))
         c.execute(text("CREATE INDEX IF NOT EXISTS ix_audit_events_screening_id ON audit_events (screening_id)"))
         c.execute(text("ALTER TABLE studies ADD COLUMN IF NOT EXISTS module VARCHAR(16) DEFAULT 'chest_xray'"))
+        c.execute(text("ALTER TABLE reports ADD COLUMN IF NOT EXISTS signed_at TIMESTAMPTZ"))
+        c.execute(text("ALTER TABLE reports ADD COLUMN IF NOT EXISTS addenda JSON DEFAULT '[]'"))

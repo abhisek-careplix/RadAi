@@ -16,74 +16,102 @@ with the CarePlix blue accent (`web/themes/careplix`). Every page starts from an
 5. **Named accountability.** The signed-in CarePlix account signs reports and owns follow-ups; there is no
    anonymous action.
 
+## Scope
+
+RadAI is a reading tool for radiologists. Community screening (symptoms and coughs on a phone) confused early users
+and is **parked for Phase 2** (10 December 2026): it is hidden from the navigation, its pages say it is coming in
+Phase 2, the API answers 404 on `/api/screenings`, and the cough models and data are left out of the model registry.
+It comes back with `FEATURES=screening` on the API and `NEXT_PUBLIC_FEATURE_SCREENING=1` when building the web app.
+
 ## People and their jobs
 
 | Person | Where they work | Job to be done |
 | --- | --- | --- |
-| Reporting radiologist | Reading room, desktop | Read the most urgent studies first, confirm or reject AI findings, sign a report |
-| Emergency physician | ED, desktop or tablet | Know within minutes whether a head CT shows a bleed |
+| Reporting radiologist | Reading room or remote, desktop | Read the most urgent studies first, judge every AI output, sign a report, pass on critical results |
+| Emergency or referring physician | ED, ward, clinic | Hear about a critical result within minutes; read the signed report |
 | Radiographer / technician | Scanner room | Get studies into the system (PACS send or upload) and see they arrived |
-| Community health worker | Field, Android phone | Screen a person in under 2 minutes and send the right people for an X-ray |
-| Programme coordinator | Office | Make sure every positive result gets its follow-up (sputum test, CT, review) on time |
-| Clinical quality lead | Office | Trust the models: accuracy on unseen data, gate status, audit |
+| Clinical quality lead | Office | Trust the models: accuracy on unseen data, agreement in use, gate status, audit |
+| Phase 2: community health worker, programme coordinator | Field, office | Screen people on a phone; close the loop on every referral |
 
 ## Information architecture
 
 | Area | Page | Astryx template |
 | --- | --- | --- |
-| Read | Worklist: priority-grouped queue with thumbnails and an inspector preview | `incident-console` |
-| Read | Study: viewer beside findings, report and models | `detail-page` frame |
-| Screen | New screening: four-step phone wizard | `form-wizard` |
-| Screen | Screenings: list and record | `table`, `detail-page` |
+| Read | Worklist: priority-grouped queue with thumbnails, who has each report, and an inspector preview | `incident-console` |
+| Read | Study: viewer (or side by side with an earlier study) beside Summary, Findings, Models, Report and Activity | `detail-page` frame |
+| Read | Printed report (no app frame; print or save as PDF) | document |
 | Follow up | Track: lanes To accept, In progress, Done | `kanban` |
-| Quality | Accuracy: scorecard of every module against its target | `dashboard-scorecard` |
-| Quality | Model registry: models by task with gate status | `table` |
+| Quality | Accuracy: scorecard of every module against its target, and reader agreement in use | `dashboard-scorecard` |
+| Quality | Model registry: models by task with gate status (Phase 2 entries hidden) | `table` |
+| Phase 2 | Screen and Screenings (parked) | `form-wizard`, `table` |
 
-App frame: `AppShell` with a grouped `SideNav`, a `TopNav` with the signed-in account and sign-out, and a
-non-dismissable research banner.
+App frame: `AppShell` with a grouped `SideNav` (Read, Follow up, Quality), a `TopNav` with the signed-in account and
+sign-out, and a non-dismissable research banner. The printed report sits outside the frame.
+
+## The radiologist's day, end to end
+
+Worklist → open the top study → read the image (compare with the last study if there is one) → agree or disagree
+with each AI output → tell the care team if it is critical → edit the draft or start from a normal template → sign →
+add an addendum if something changes → recommend a follow-up → print or save the PDF → next study.
 
 ## Journeys and acceptance checks
 
 Each check is walked in the browser before release.
 
-### J1 Import a study and see it (radiographer)
-1. Import from the worklist header or by dropping files anywhere on the worklist.
+### R1 Get studies in (radiographer)
+1. Import from the worklist header or by dropping files anywhere on the worklist, or send from PACS.
 2. Any of: DICOM with or without `.dcm`, a CT series (zip or many files), PNG/JPEG/TIFF/BMP/WebP.
-3. **Check:** the dialog shows progress (in parts for large CTs); after the upload a toast confirms it, the new
-   study is selected and scrolled into view, its image is in the inspector, and its status reads "Analysing".
-4. **Check:** a single CT slice says "Upload the whole series" in the inspector, not only in a note.
+3. **Check:** progress shows; after the upload the new study is selected, its image is in the inspector, and its
+   status reads "Analysing". A single CT slice says "Upload the whole series" with an "Import series" action.
 
-### J2 Triage the worklist (radiologist)
-1. Studies are grouped: Review first, Analysing, Needs attention, Routine. Each row: thumbnail, study name, exam,
-   the one-line AI reason, age.
-2. **Check:** selecting a row shows the image, priority and reasons, top findings with gate status, and Open study.
-3. **Check:** the groups are the priority view; filter by exam type (a dropdown on phones); search by name, exam
-   or finding; the header counts match the groups.
-4. **Check:** J or ↓ and K or ↑ move the selection, Enter or a double-click opens the study.
-5. **Check:** on a phone width the inspector becomes a bottom sheet.
+### R2 Triage the worklist
+1. Groups: Review first, Analysing, Needs attention, Routine, Signed. Each row: thumbnail, study name, exam, the
+   one-line AI reason, who has the report (draft by, signed by), age.
+2. **Check:** selecting a row shows the image, patient line (sex, age, study date, description), clinical history,
+   priority and reasons, top findings with gate status, earlier studies, and Open study.
+3. **Check:** filter by exam (a dropdown on phones), search; J/↓, K/↑ and Enter work; on a phone the inspector is
+   a bottom sheet.
 
-### J3 Read and sign (radiologist)
-1. Study page: the image on black with the evidence map and regions drawn over it, zoom, drag to pan, contrast,
-   brightness and invert; tabs Summary, Findings, Models (chest X-ray), Report, Activity.
-2. **Check:** the thumbnail shows at once and the full image replaces it; a file with no viewable image says why
-   and offers OHIF; a lone CT slice offers "Import series" in place.
-3. **Check:** the report draft is editable; "Sign report" asks for confirmation, records the signed-in account,
-   and Activity shows it; leaving with unsaved edits asks first.
-4. **Check:** after signing, "Next study" opens the next study in reading order; J and K step through studies;
-   H, R and I toggle the evidence map, regions and invert; + − and 0 zoom and reset.
+### R3 Read the study
+1. Header: name, priority, exam, report state, "Result passed on"; the patient line and clinical history from the
+   DICOM header; previous and next in reading order; Open in OHIF; an Actions menu.
+2. The image on black with the evidence map and regions; zoom, pan, contrast, brightness, invert.
+3. **Check:** earlier studies of the same patient are listed in Summary; Compare shows them side by side with the
+   same zoom and contrast (C toggles it); `?` opens the keyboard shortcuts.
 
-### J4 Screen in the field (health worker)
-1. Consent and person → symptoms (voice or tap) → risk groups → five coughs → decision.
-2. **Check:** every step fits a phone; the decision says what to do next (X-ray or not) and why.
+### R4 Judge the AI
+1. Every AI output the reader acts on has "Your read: Agree / Disagree": the suggested priority, each flagged
+   finding, the tuberculosis call.
+2. **Check:** a verdict saves at once against the signed-in account, can be changed or cleared, and disagreeing
+   asks (optionally) what the AI got wrong. Other readers' verdicts are shown beside yours. Activity logs each one.
 
-### J5 Close the loop (coordinator)
-1. Track shows lanes To accept, In progress, Done; urgent and overdue are marked.
-2. **Check:** accepting, completing (with a result) and dismissing work; each records the signed-in account.
+### R5 Report and sign
+1. Draft: MedGemma's text from verified findings only, or start from a normal template for the exam (asks before
+   replacing text); unsupported statements are flagged.
+2. **Check:** Sign asks for confirmation and records the account. A signed report is read-only; changes are
+   signed, dated addenda below it. The API refuses edits to a signed report.
+3. **Check:** Print or save PDF opens the printed report: study and patient header, text, addenda, signature,
+   critical-result record and the AI disclosure, with no app frame on paper.
 
-### J6 Trust the models (quality lead)
-1. Accuracy: each module's result on unseen data against its target, with Qure.ai where published.
+### R6 Pass on a critical result
+1. On a "Review first" study the Summary asks "Is this a critical result?"; Actions has "Record a critical result"
+   on any study.
+2. **Check:** the dialog records who was told, their role, how and a note; the study then shows "Result passed
+   on" in the header, Summary, worklist inspector and the printed report.
+
+### R7 Follow up
+1. "Recommend a follow-up" (Summary or Actions): what, urgency, when, why. It lands in Track as In progress, owned by
+   the reader, with "Recommended by"; engine suggestions land in To accept.
+2. **Check:** accepting, completing (with a result) and dismissing work in Track and record the account.
+
+### R8 Trust the models (quality lead)
+1. Accuracy: each module's result on unseen data against its target, with Qure.ai where published; then reader
+   agreement in use (agree % by exam, the outputs readers disagree with most).
 2. Model registry: every model, its task, licence and gate status.
-3. **Check:** numbers match `training/eval/accuracy.json`.
+3. **Check:** numbers match `training/eval/accuracy.json`; agreement matches the verdicts given.
+
+### Phase 2 (parked): screen in the field
+Consent and person → symptoms (voice or tap) → risk groups → five coughs → decision. Hidden until switched on.
 
 ## Accessibility and quality bar
 
@@ -94,26 +122,37 @@ Each check is walked in the browser before release.
 
 ## Verification, 10 December 2026
 
-Walked on the local bench (Next.js dev server against the cloud API) at 1440, 1024 and 390 px:
+Walked on the local bench (Next.js dev server against the deployed API, screening off) at 1440, 1024 and 390 px.
+To test earlier studies, one de-identified test X-ray was imported as an earlier visit (2 June 2026) of the patient
+on our test chest X-ray `eb4609c2bfa1`.
 
-- **J1:** a DICOM with no file extension (pydicom's de-identified CT test slice) was imported through the dialog
-  and by dropping it on the page. The image showed in the inspector at once, with "Upload the whole series".
-  The worklist shows a thumbnail on every row.
-- **J2:** the groups, counts, exam filter, search and keyboard all work, and on a phone the preview opens in a
-  bottom sheet.
-- **J3:** chest X-ray, chest CT, head CT and bone X-ray study pages were checked. The evidence map and regions
-  line up with the image. One of our test studies was signed through the confirmation; it moved to Signed and the
-  sign-off appears in Activity.
-- **J4:** all four wizard steps were walked at 390 px with network calls stubbed. Recording and saving were not
-  exercised against the live API.
-- **J5:** on our test chest CT, a follow-up was accepted and then dismissed through the board. Both were saved
-  against the signed-in account, and the follow-up was then put back to "suggested". The Complete dialog was
-  opened and cancelled. Dragging cards was tested with saves blocked.
-- **J6:** the Accuracy scorecard matches `training/eval/accuracy.json`: CQ500 AUC 0.982 against Qure.ai qER
-  0.942, LUNA16 CPM 0.920, ChestX-ray14 mean AUC 0.791, FracAtlas AUC 0.927, and TB engine rule 91.1% / 92.6%.
-  The Model registry lists every model with its licence and performance gates.
-- No page scrolls sideways at 390 or 1024 px, and the console stays clear of errors while moving through every page.
+- **R1:** a DICOM with no file extension was imported through the dialog and by dropping it on the page; the image
+  showed in the inspector at once, with "Upload the whole series" for a single CT slice. The earlier-visit X-ray
+  went in the same way.
+- **R2:** groups, counts, exam filter, search and keys work; rows say "draft by" or "signed by"; the inspector shows
+  the patient line, history, "Result passed on" and the number of earlier studies. On a phone it is a bottom sheet.
+- **R3:** the chest X-ray lists "Other studies of this patient"; Compare shows the earlier X-ray beside it with the
+  same zoom and contrast, and C closes it. Compare is offered only on wide screens. `?` opens the shortcuts.
+- **R4:** agree on the priority and disagree on the TB call (with a note) both saved, came back pressed after a
+  reload, and were cleared again; Activity reads "Agreed with the suggested priority", "Disagreed with the TB
+  call" with the note.
+- **R5:** the template menu offers the AI draft and "Normal report: Head CT", and asks before replacing text
+  (cancelled). The test X-ray report was signed through the confirmation and became read-only; a signed addendum
+  appeared under it. The printed report shows the header, text, signature, addendum, the critical-result record
+  and the AI disclosure, with no app frame.
+- **R6:** "Record who I told" saved the recipient, role and method; the header, Summary, worklist and printout all
+  show it.
+- **R7:** "Recommend a follow-up" (urgency Soon, due in a week) landed in Track as In progress with "Recommended by";
+  it was then dismissed, moved back and dismissed again, with a toast each time.
+- **R8:** Accuracy shows "Reader agreement in use" (50%, one agree and one disagree, while the test verdicts stood);
+  the Model registry and its tab counts no longer show any cough model or dataset.
+- **Phase 2:** `/screen`, `/screenings` and any screening record say screening is coming in Phase 2; the API answers
+  404 for every screening route; the nav has no Screen section.
+- No page scrolls sideways at 390 or 1024 px; dialogs fit a phone. The console is clear of app errors.
 
-Checks: `npx tsc --noEmit` clean, eslint clean, `npx astryx doctor --built .` with no failures. The remaining
-warnings are a hidden file input opened by an Astryx button, the live microphone meter, and inline token-based
-layout in the image viewer.
+Test records left on our test studies: the signed report, its addendum and the critical-result record on
+`eb4609c2bfa1` (signed records cannot be undone, by design), a dismissed test follow-up, and the earlier-visit test
+X-ray `a478c060d51b`. The verdicts were cleared so they do not count in reader agreement.
+
+Checks: API tests 56 passed; `npx tsc --noEmit` and eslint clean; `npx next build` clean; `npx astryx doctor --built .`
+with no failures (pass 24, warn 3: the theme-import check and Astryx purity findings in icons and styling).

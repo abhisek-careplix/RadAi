@@ -180,7 +180,8 @@ def snapshot() -> dict:
             "registry_digest": registry_digest(), "tasks": tasks,
             "task_definitions": reg["tasks"],
             "models": {k: {"name": v.get("name", k), "tier": v.get("tier"), "licence": v.get("licence", {}),
-                           "checkpoint": v.get("checkpoint", ""), "integrated": v.get("integrated", True)}
+                           "checkpoint": v.get("checkpoint", ""), "integrated": v.get("integrated", True),
+                           "phase": v.get("phase", 1)}
                        for k, v in reg["models"].items()},
             "datasets": reg.get("datasets", {})}
 

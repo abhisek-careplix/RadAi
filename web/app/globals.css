@@ -101,3 +101,18 @@ body {
   font-weight: 600;
   white-space: nowrap;
 }
+
+/* Printed reports (/studies/[id]/print): paper margins, no toolbar, no card chrome. */
+@media print {
+  @page {
+    margin: 16mm;
+  }
+  [data-print-hide] {
+    display: none !important;
+  }
+  [data-print-sheet] {
+    box-shadow: none !important;
+    border: 0 !important;
+    padding: 0 !important;
+  }
+}

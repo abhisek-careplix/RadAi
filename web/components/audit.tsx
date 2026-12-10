@@ -16,6 +16,33 @@ export const ENGINE_NAMES: Record<string, string> = {
   "medgemma-2-26b": "MedGemma 2 26B", "medgemma-2-e4b": "MedGemma 2 E4B", gemini: "Gemini (independent reader)",
 };
 
+const OUTPUT = (item: string) => (item === "priority" ? "the suggested priority" : item === "Tuberculosis" ? "the TB call" : item);
+
+/** One activity row in plain words: what happened, with the detail that matters. */
+function activity(kind: string, p: Json): string {
+  switch (kind) {
+    case "uploaded": return `Uploaded${p.filename ? `: ${p.filename}` : ""}`;
+    case "analysis_completed": return "AI analysis finished";
+    case "analysis_failed": return `AI analysis failed${p.error ? `: ${p.error}` : ""}`;
+    case "analysis_requeued": return "AI analysis restarted";
+    case "followup_suggested": return p.title ? `AI suggested a follow-up: ${p.title}` : "Put a follow-up back to To accept";
+    case "followup_recommended": return `Recommended a follow-up: ${p.title} (${p.urgency})`;
+    case "followup_open": return "Accepted a follow-up";
+    case "followup_done": return `Completed a follow-up${p.result ? `: ${p.result}` : ""}`;
+    case "followup_dismissed": return "Dismissed a follow-up";
+    case "ai_feedback":
+      return p.verdict === "agree" ? `Agreed with ${OUTPUT(p.item)}`
+        : p.verdict === "disagree" ? `Disagreed with ${OUTPUT(p.item)}` : `Cleared the verdict on ${OUTPUT(p.item)}`;
+    case "critical_result_communicated":
+      return `Critical result passed to ${p.to}${p.role ? ` (${p.role})` : ""} by ${p.method}`;
+    case "report_saved": return "Saved the report draft";
+    case "report_reviewed": return "Signed the report";
+    case "report_addendum": return `Signed addendum ${p.number ?? ""}`.trim();
+    case "panel_read": return "Asked another model for an independent read";
+    default: return kind.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  }
+}
+
 export function Audit({ study }: { study: Study }) {
   const r = study.analysis?.result;
   const [log, setLog] = useState<Json[] | null>(null);
@@ -43,8 +70,8 @@ export function Audit({ study }: { study: Study }) {
         {log === null ? <Skeleton height={80} /> : log.length === 0 ? <Text type="body" color="secondary">No activity yet.</Text> : (
           <List density="compact" hasDividers>
             {log.map((e, i) => (
-              <ListItem key={i} label={`${e.kind.replace(/_/g, " ").replace(/^./, (c: string) => c.toUpperCase())}`}
-                description={e.actor}
+              <ListItem key={i} align="start" label={<Text type="body">{activity(e.kind, e.payload || {})}</Text>}
+                description={[e.actor, e.payload?.note].filter(Boolean).join(" · ")}
                 endContent={<Timestamp value={e.at} format="date_time" />} />
             ))}
           </List>

@@ -34,7 +34,7 @@ export function Section({ title, aside, children }: { title: string; aside?: Rea
     <VStack gap={2}>
       <HStack gap={2} vAlign="center" wrap="wrap">
         <StackItem size="fill"><Heading level={3}>{title}</Heading></StackItem>
-        {aside && <Text type="supporting" color="secondary">{aside}</Text>}
+        {typeof aside === "string" ? <Text type="supporting" color="secondary">{aside}</Text> : aside}
       </HStack>
       {children}
     </VStack>

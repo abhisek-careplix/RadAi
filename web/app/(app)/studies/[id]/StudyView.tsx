@@ -5,13 +5,15 @@
  * worklist reading order; the image fills the page on black; a resizable panel holds Summary, Findings, Models,
  * Report and Activity. At 1024 px and below the panel stacks under the image.
  *
- * Keys: J next study · K previous · H evidence map · R regions · I invert · + and − zoom · 0 reset view.
+ * Keys: J next study · K previous · H evidence map · R regions · I invert · + and − zoom · 0 reset view ·
+ * C compare with the latest earlier study · ? shortcuts.
  */
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
+import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { HStack, Layout, LayoutContent, LayoutHeader, LayoutPanel, StackItem, VStack } from "@astryxdesign/core/Layout";
@@ -25,15 +27,21 @@ import { Timestamp } from "@astryxdesign/core/Timestamp";
 import { useToast } from "@astryxdesign/core/Toast";
 import { Token } from "@astryxdesign/core/Token";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
-import { ArrowLeft, ChevronDown, ChevronUp, ExternalLink, FileSearch, RefreshCw, Upload } from "lucide-react";
+import {
+  ArrowLeft, BellRing, ChevronDown, ChevronUp, ClipboardPlus, ExternalLink, FileSearch, Keyboard, Printer, RefreshCw, Upload, X,
+} from "lucide-react";
 import { Audit } from "@/components/audit";
 import { CxrFindings, CxrSummary, ModelPanel } from "@/components/cxr";
 import { ImportDialog } from "@/components/import-dialog";
 import { ModuleSummary } from "@/components/module";
-import { ReportEditor } from "@/components/report";
+import { printReport, ReportEditor } from "@/components/report";
+import {
+  contextLine, CriticalResultDialog, FollowUpDialog, ReviewProvider, ShortcutsDialog, type Review,
+} from "@/components/review";
 import { Priority } from "@/components/ui";
 import { DEFAULT_VIEW, Viewer, ViewerToolbar, ZOOM, type View } from "@/components/viewer";
 import { api, type Study } from "@/lib/api";
+import { useMe } from "@/lib/me";
 import { exam, needsSeries, readingOrder } from "@/lib/studies";
 
 type TabKey = "summary" | "findings" | "models" | "report" | "activity";
@@ -47,6 +55,7 @@ const styles: Record<string, CSSProperties> = {
   scroll: { overflowY: "auto", minHeight: 0 },
   body: { padding: "var(--spacing-4)" },
   waiting: { padding: "var(--spacing-10) var(--spacing-4)" },
+  paneTitle: { padding: "var(--spacing-2) var(--spacing-3)" },
 };
 
 function useStudy(id: string) {
@@ -77,6 +86,40 @@ function useOrder(id: string) {
   };
 }
 
+/** The earlier study beside this one, both with the same zoom, contrast and overlays. */
+function Compare({ study, priorId, view, setView, onClose }: {
+  study: Study; priorId: string; view: View; setView: (v: View) => void; onClose: () => void;
+}) {
+  const [prior, setPrior] = useState<Study | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.study(priorId).then((s) => live && setPrior(s)).catch(() => {});
+    return () => { live = false; };
+  }, [priorId]);
+  const meta = study.priors?.find((p) => p.id === priorId);
+  const pane = (s: Study | null, title: string, end?: React.ReactNode) => (
+    <StackItem size="fill" style={styles.fill}>
+      <VStack gap={0} style={styles.fill}>
+        <HStack gap={2} vAlign="center" style={styles.paneTitle}>
+          <StackItem size="fill"><Text type="label" maxLines={1}>{title}</Text></StackItem>
+          {end}
+        </HStack>
+        <StackItem size="fill" style={styles.fill}>
+          {s ? <Viewer study={s} view={view} setView={setView} height="100%" /> : <Skeleton height="100%" />}
+        </StackItem>
+      </VStack>
+    </StackItem>
+  );
+  return (
+    <HStack gap={0} style={styles.fill}>
+      {pane(prior, `Other study · ${meta?.study_date || (prior ? new Date(prior.created_at).toLocaleDateString() : "")} · ${prior ? exam(prior) : ""}`)}
+      <Divider orientation="vertical" />
+      {pane(study, `This study · ${study.context?.study_date || new Date(study.created_at).toLocaleDateString()}`,
+        <IconButton size="sm" variant="ghost" label="Close comparison" tooltip="Close comparison (C)" icon={<X size={16} aria-hidden />} onClick={onClose} />)}
+    </HStack>
+  );
+}
+
 function Insight({ study, tab, setTab, load, setStudy, next, onImport, onRerun }: {
   study: Study; tab: TabKey; setTab: (t: TabKey) => void; load: () => void; setStudy: (s: Study) => void;
   next: Study | null; onImport: () => void; onRerun: () => void;
@@ -105,7 +148,7 @@ function Insight({ study, tab, setTab, load, setStudy, next, onImport, onRerun }
   } else if (current === "summary") body = isCxr ? <CxrSummary study={study} /> : <ModuleSummary study={study} />;
   else if (current === "findings") body = <CxrFindings study={study} />;
   else if (current === "models") body = <ModelPanel study={study} reload={load} />;
-  else body = <ReportEditor study={study} onSaved={setStudy} next={next} />;
+  else body = <ReportEditor study={study} onSaved={(s) => setStudy({ ...study, ...s })} next={next} />;
 
   return (
     <VStack gap={0} style={styles.fill}>
@@ -136,13 +179,18 @@ function StudyPage({ id }: { id: string }) {
   const [tab, setTab] = useState<TabKey>("summary");
   const [view, setView] = useState<View>(DEFAULT_VIEW);
   const [importing, setImporting] = useState(false);
+  const [dialog, setDialog] = useState<"" | "critical" | "followup" | "keys">("");
+  const [compare, setCompare] = useState<string | null>(null);
+  const [followups, setFollowups] = useState(0);
+  const me = useMe();
   const isNarrow = useMediaQuery("(max-width: 1024px)");
   const panel = useResizable({ defaultSize: 460, minSize: 360, maxSize: 680 });
+  const latestPrior = study?.priors?.[0]?.id ?? null;
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const t = e.target as HTMLElement;
-      if (importing || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (importing || dialog || e.metaKey || e.ctrlKey || e.altKey) return;
       if (/INPUT|TEXTAREA|SELECT/.test(t.tagName) || t.isContentEditable || t.getAttribute("role") === "slider") return;
       const k = e.key.toLowerCase();
       if (k === "j" && order.next) router.push(`/studies/${order.next.id}`);
@@ -153,12 +201,14 @@ function StudyPage({ id }: { id: string }) {
       else if (k === "+" || k === "=") setView((v) => ({ ...v, zoom: Math.min(ZOOM.max, v.zoom + ZOOM.step) }));
       else if (k === "-") setView((v) => ({ ...v, zoom: Math.max(ZOOM.min, v.zoom - ZOOM.step) }));
       else if (k === "0") setView((v) => ({ ...DEFAULT_VIEW, heat: v.heat, boxes: v.boxes }));
+      else if (k === "c" && latestPrior && !isNarrow) setCompare((c) => (c ? null : latestPrior));
+      else if (e.key === "?") setDialog("keys");
       else return;
       e.preventDefault();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [order.next, order.prev, router, importing]);
+  }, [order.next, order.prev, router, importing, dialog, latestPrior, isNarrow]);
 
   async function rerun() {
     try {
@@ -196,8 +246,13 @@ function StudyPage({ id }: { id: string }) {
                   <Heading level={1} maxLines={1}>{study.label}</Heading>
                   <Priority triage={study.triage} status={study.status} />
                   <Token size="sm" label={exam(study)} />
-                  {signed && <Token size="sm" color="green" label="Signed" />}
+                  {signed
+                    ? <Token size="sm" color="green" label={`Signed${study.report?.reviewer ? ` by ${study.report.reviewer.split("@")[0]}` : ""}`} />
+                    : study.report_by ? <Token size="sm" color="blue" label={`Draft by ${study.report_by.split("@")[0]}`} /> : null}
+                  {study.communicated_at && <Token size="sm" color="green" label="Result passed on" />}
                 </HStack>
+                {contextLine(study.context, study.label) && <Text type="body">{contextLine(study.context, study.label)}</Text>}
+                {study.context?.history && <Text type="supporting" color="secondary">Clinical history: {study.context.history}</Text>}
                 <HStack gap={1} vAlign="center" wrap="wrap">
                   <Text type="supporting" color="secondary">
                     {study.source === "pacs" ? "Received from PACS" : "Uploaded"} ·
@@ -221,7 +276,16 @@ function StudyPage({ id }: { id: string }) {
             {study && (
               <Button label="Open in OHIF" variant="secondary" icon={<ExternalLink size={16} aria-hidden />} href={study.ohif_url} target="_blank" />
             )}
-            <Button label="Re-run AI" variant="ghost" icon={<RefreshCw size={16} aria-hidden />} onClick={rerun} isDisabled={!study || running} />
+            {study && (
+              <DropdownMenu button={{ label: "Actions", variant: "secondary" }} items={[
+                { label: "Record a critical result", icon: <BellRing size={16} aria-hidden />, onClick: () => setDialog("critical") },
+                { label: "Recommend a follow-up", icon: <ClipboardPlus size={16} aria-hidden />, onClick: () => setDialog("followup") },
+                { label: "Print or save report as PDF", icon: <Printer size={16} aria-hidden />, onClick: () => printReport(study.id), isDisabled: !study.report },
+                { type: "divider" },
+                { label: "Re-run AI", icon: <RefreshCw size={16} aria-hidden />, onClick: rerun, isDisabled: running },
+                { label: "Keyboard shortcuts", icon: <Keyboard size={16} aria-hidden />, onClick: () => setDialog("keys") },
+              ]} />
+            )}
           </HStack>
         </HStack>
       </VStack>
@@ -241,8 +305,15 @@ function StudyPage({ id }: { id: string }) {
       onImport={() => setImporting(true)} onRerun={rerun} />
   ) : null;
 
+  const review: Review | null = study ? {
+    study, me: me.email || "",
+    update: (patch) => setStudy({ ...study, ...patch }),
+    openCritical: () => setDialog("critical"), openFollowUp: () => setDialog("followup"),
+    compare, setCompare, canCompare: !isNarrow, followups,
+  } : null;
+
   return (
-    <>
+    <ReviewProvider value={review}>
       <Layout
         height="fill"
         header={header}
@@ -257,7 +328,8 @@ function StudyPage({ id }: { id: string }) {
             ) : (
               <VStack gap={0} style={styles.fill}>
                 <StackItem size="fill" style={styles.fill}>
-                  {study ? <Viewer study={study} view={view} setView={setView} height="100%" /> : <Skeleton height="100%" />}
+                  {study && compare ? <Compare study={study} priorId={compare} view={view} setView={setView} onClose={() => setCompare(null)} />
+                    : study ? <Viewer study={study} view={view} setView={setView} height="100%" /> : <Skeleton height="100%" />}
                 </StackItem>
                 <Divider />
                 {study && <ViewerToolbar study={study} view={view} setView={setView} />}
@@ -276,7 +348,11 @@ function StudyPage({ id }: { id: string }) {
         showToast({ body: `${st.label} uploaded: AI is reading it now`, uniqueID: `upload-${st.id}` });
         router.push(`/studies/${st.id}`);
       }} />
-    </>
+      <CriticalResultDialog isOpen={dialog === "critical"} onOpenChange={(o) => setDialog(o ? "critical" : "")} />
+      <FollowUpDialog isOpen={dialog === "followup"} onOpenChange={(o) => setDialog(o ? "followup" : "")}
+        onAdded={() => setFollowups((n) => n + 1)} />
+      <ShortcutsDialog isOpen={dialog === "keys"} onOpenChange={(o) => setDialog(o ? "keys" : "")} />
+    </ReviewProvider>
   );
 }
 

@@ -72,7 +72,7 @@ pre-specified for MedSigLIP and chosen post-hoc for the other two probes. Every 
 nearly every image (all 79 TB cases missed), so MedGemma never screens: it only drafts reports from findings the
 gated TB model has verified. Full protocol: `training/tb/train.py`, `training/eval/evaluate.py`.
 
-## Cough step (Screen)
+## Cough step (Screen, parked for Phase 2)
 
 The cough heads are trained on the CODA TB DREAM solicited-cough set (Synapse syn31472953: 1,105 training
 participants, adults with two or more weeks of cough at TB clinics in 7 countries, sputum Xpert/culture reference)

@@ -5,9 +5,19 @@ cleared name before anything goes outside CarePlix. Code keeps the `radai` packa
 
 As of 2026-12-08. Research prototype; not a medical device.
 
+> **Scope decision, 10 December 2026.** Phase 1 is a reading tool for radiologists: AI triage of chest X-ray,
+> head CT, chest CT and bone X-ray, then read, report, sign, communicate and follow up. The community screen
+> (a phone check of symptoms and coughs, step 1 below) confused early users, so it is **parked for Phase 2**. Its
+> code stays and is switched off: the API answers 404 on `/api/screenings` unless `FEATURES=screening`, and the
+> web app hides it unless built with `NEXT_PUBLIC_FEATURE_SCREENING=1`. The radiologist journeys are in `docs/UX.md`.
+
 ## One line
 
-**Find TB in the community without a radiologist: phone first, X-ray when needed, a clinician signs every result.**
+**Phase 1: radiologists read the most urgent studies first, with AI triage, a draft written from verified findings
+only, and their signature on every result.**
+
+Phase 2 vision: find TB in the community without a radiologist: phone first, X-ray when needed, a clinician signs
+every result.
 
 ## Why this wins
 
@@ -18,7 +28,7 @@ multi-year fight with no price upside.
 
 The money and the missed patients are elsewhere:
 
-1. **Before the X-ray.** Most screening points have no X-ray machine. A 60-second phone check (symptoms, risk
+1. **Before the X-ray (Phase 2).** Most screening points have no X-ray machine. A 60-second phone check (symptoms, risk
    factors, five coughs analysed by Google HeAR) decides who needs one. WHO's 2026 guideline group is reviewing
    AI cough analysers for the first time.
 2. **After the X-ray.** X-ray AI flags old, healed TB as positive, wasting a sputum test each time. Separating
@@ -31,20 +41,22 @@ funnel, in the community, and are judged on cases found, not AUC.
 
 ## Who it serves
 
-| Person | Where | Job to be done |
-|---|---|---|
-| Community health worker (ASHA) | Doorstep, village camp | Decide in a minute who should get an X-ray |
-| X-ray technician | Screening van, PHC, handheld X-ray | Get an instant read and know who needs a sputum test |
-| Medical officer | PHC or remotely | Review the evidence, sign the report, start treatment |
-| Programme manager | District, state | See yield, tests per case, cost per case and drift by site |
+| Person | Where | Job to be done | Phase |
+|---|---|---|---|
+| Reporting radiologist | Reading room or remote | Read urgent studies first, judge each AI output, sign, pass on critical results | 1 |
+| Emergency or referring physician | ED, ward, clinic | Hear about a critical result within minutes; get a signed report | 1 |
+| Radiographer / X-ray technician | Scanner room, PHC, handheld X-ray | Get studies in (PACS or upload) and see they arrived | 1 |
+| Clinical quality lead | Office | Trust the models: accuracy on unseen data, reader agreement, audit | 1 |
+| Community health worker (ASHA) | Doorstep, village camp | Decide in a minute who should get an X-ray | 2 |
+| Programme manager | District, state | See yield, tests per case, cost per case and drift by site | 2 |
 
 ## The product: four steps, one record
 
 | Step | Input | Models | Output |
 |---|---|---|---|
-| **1. Screen** (phone, 60 s) | Consent, age/sex, WHO four symptoms, risk factors, five solicited coughs; or the patient answers aloud in their language | Gemini (speech to symptom form), HeAR + CarePlix cough head, WHO symptom rule | X-ray recommended / not needed now / retake cough |
+| **1. Screen** (phone, 60 s) **Phase 2, parked** | Consent, age/sex, WHO four symptoms, risk factors, five solicited coughs; or the patient answers aloud in their language | Gemini (speech to symptom form), HeAR + CarePlix cough head, WHO symptom rule | X-ray recommended / not needed now / retake cough |
 | **2. Read** (X-ray, under 30 s warm) | Chest X-ray from any DR, CR or handheld unit | Quality gate, CarePlix TB heads on RAD-DINO / MedSigLIP, TorchXRayVision findings, Gemini second read | Sputum test recommended / TB unlikely / clinician review; evidence map |
-| **3. Review** (clinician) | Image, evidence map, screen results | MedGemma 2 drafts from verified findings only; unsupported-statement check | Signed report |
+| **3. Review** (radiologist) | Image, evidence map, earlier studies of the patient | MedGemma 2 drafts from verified findings only; unsupported-statement check; the reader agrees or disagrees with each AI output | Signed report (final; addenda after), critical result communicated, follow-up recommended |
 | **4. Track** (programme) | Sputum (Xpert/TrueNat) result, treatment start | CarePlix Engine monitoring | Referral closed; yield, cost per case, per-site calibration, drift |
 
 The **CarePlix Engine** sits under all four: every model passes a licence gate and a performance gate before it

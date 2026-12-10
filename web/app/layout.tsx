@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { AppFrame } from "@/components/shell";
 import { Providers } from "./providers";
 import "./globals.css";
 
@@ -12,9 +11,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en">
       <body>
-        <Providers>
-          <AppFrame>{children}</AppFrame>
-        </Providers>
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

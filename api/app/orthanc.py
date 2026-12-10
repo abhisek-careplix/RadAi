@@ -81,6 +81,12 @@ class Orthanc:
         r.raise_for_status()
         return r.json()
 
+    def patient_studies(self, orthanc_patient_id: str) -> list[str]:
+        """Orthanc ids of every study of one patient (Orthanc groups studies by PatientID)."""
+        r = self.client.get(f"{self.base}/patients/{orthanc_patient_id}")
+        r.raise_for_status()
+        return r.json().get("Studies", [])
+
     def ohif_url(self, study_instance_uid: str) -> str:
         return f"{self.public}/ohif/viewer?StudyInstanceUIDs={study_instance_uid}"
 

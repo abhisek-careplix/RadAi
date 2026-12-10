@@ -2,7 +2,8 @@
 
 /**
  * Accuracy (Astryx `dashboard-scorecard`): a scorecard of every module against its target, then the TB chest X-ray
- * engines (table, ROC, WHO targets), the TB head candidates at both operating points, and the module benchmarks.
+ * engines (table, ROC, WHO targets), the TB head candidates at both operating points, the module benchmarks, and
+ * last how often readers agree with the AI in use (loaded on its own, so it shows even if the results do not).
  * Every number is read from /api/accuracy as the evaluation wrote it. Module benchmarks (engines carrying a
  * `benchmark` key) are kept out of the TB table and shown in their own section.
  */
@@ -24,6 +25,7 @@ import {
 } from "@astryxdesign/core/Table";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { Timestamp } from "@astryxdesign/core/Timestamp";
+import { ReaderAgreement } from "@/components/accuracy-agreement";
 import { ModuleBenchmarks, MODULE_ORDER, datasetLine, type Bench } from "@/components/accuracy-modules";
 import { ROC_COLORS, RocChart, Swatch, type Curve } from "@/components/accuracy-roc";
 import { type Json, api, pct } from "@/lib/api";
@@ -304,92 +306,95 @@ export default function Accuracy() {
       }
       content={
         <LayoutContent role="main" padding={6}>
-          {err ? (
-            <Banner status="error" title="Could not load the accuracy results" description={`${err}. Reload the page to try again.`} />
-          ) : !d || !view ? <Loading /> : (
-            <VStack gap={10}>
-              <VStack gap={4}>
-                <SectionHeading title="Scorecard" hint="The headline result of each module on its held-out or external test set." />
-                <Scorecard rule={view.rule} who={view.who} benchmarks={view.benchmarks} />
-              </VStack>
+          <VStack gap={10}>
+            {err ? (
+              <Banner status="error" title="Could not load the accuracy results" description={`${err}. Reload the page to try again.`} />
+            ) : !d || !view ? <Loading /> : (
+              <VStack gap={10}>
+                <VStack gap={4}>
+                  <SectionHeading title="Scorecard" hint="The headline result of each module on its held-out or external test set." />
+                  <Scorecard rule={view.rule} who={view.who} benchmarks={view.benchmarks} />
+                </VStack>
 
-              <VStack gap={4}>
-                <SectionHeading
-                  title="TB on chest X-ray"
-                  hint={`Every engine scored on the same ${ts?.n} held-out chest X-rays (${ts?.tb} with TB) that no CarePlix component was trained or tuned on. Source: ${ts?.source}.`}
-                />
-                <EnginesTable rows={view.rows} rule={view.ruleRow} />
-                <Text type="supporting" color="secondary">
-                  WHO target product profile for a TB triage test: minimal sensitivity ≥{pct(view.who.minimal.sensitivity)} with
-                  specificity ≥{pct(view.who.minimal.specificity)}; optimal ≥{pct(view.who.optimal.sensitivity)} / ≥{pct(view.who.optimal.specificity)}.
-                  Confidence intervals: bootstrap (AUC) and Wilson (sensitivity, specificity).
-                </Text>
-                <Grid columns={{ minWidth: 360, max: 2 }} gap={4} align="start">
-                  <Card padding={5}>
-                    <VStack gap={3}>
-                      <Heading level={3}>ROC curves</Heading>
-                      <RocChart curves={view.curves} target={view.who.minimal} selected={selected} onSelect={setSelected}
-                        rule={view.ruleRow?.at ? { label: view.ruleRow.label, point: [1 - view.ruleRow.at.specificity, view.ruleRow.at.sensitivity] } : undefined} />
-                    </VStack>
-                  </Card>
-                  <Card padding={5}>
-                    <VStack gap={3}>
-                      <Heading level={3}>Targets and test set</Heading>
-                      <MetadataList columns="single" label={{ position: "start", width: 160 }}>
-                        <MetadataListItem label="WHO minimal">
-                          <Text type="body">Sensitivity ≥{pct(view.who.minimal.sensitivity)}, specificity ≥{pct(view.who.minimal.specificity)}</Text>
-                        </MetadataListItem>
-                        <MetadataListItem label="WHO optimal">
-                          <Text type="body">Sensitivity ≥{pct(view.who.optimal.sensitivity)}, specificity ≥{pct(view.who.optimal.specificity)}</Text>
-                        </MetadataListItem>
-                        <MetadataListItem label="Test set">
-                          <Text type="body">{ts?.n} chest X-rays, {ts?.tb} with TB</Text>
-                        </MetadataListItem>
-                        {ts?.sites && (
-                          <MetadataListItem label="Sites">
-                            <Text type="body">
-                              {Object.entries(ts.sites as Record<string, number>).map(([k, v]) => `${k[0].toUpperCase()}${k.slice(1)} ${v}`).join(", ")}
-                            </Text>
-                          </MetadataListItem>
-                        )}
-                        {d.split && (
-                          <MetadataListItem label="Split">
-                            <Text type="body">{d.split.dev} development, {d.split.test} test (seed {d.split.seed})</Text>
-                          </MetadataListItem>
-                        )}
-                        <MetadataListItem label="Source"><Text type="body">{ts?.source}</Text></MetadataListItem>
-                        <MetadataListItem label="Generated">
-                          <Timestamp value={d.generated_at} format="date_time" type="body" color="primary" />
-                        </MetadataListItem>
-                      </MetadataList>
-                    </VStack>
-                  </Card>
-                </Grid>
-              </VStack>
-
-              {view.heads.length > 0 && (
                 <VStack gap={4}>
                   <SectionHeading
-                    title="TB head candidates at both operating points"
-                    hint="Standard = threshold for ≥90% sensitivity on development data. High-sensitivity = ≥95% on development data, the point the engine uses for triage (declared before MedSigLIP results existed; post-hoc for heads already evaluated). External = trained on Shenzhen only, tested on Montgomery (a different country and scanner)."
+                    title="TB on chest X-ray"
+                    hint={`Every engine scored on the same ${ts?.n} held-out chest X-rays (${ts?.tb} with TB) that no CarePlix component was trained or tuned on. Source: ${ts?.source}.`}
                   />
-                  <Grid columns={{ minWidth: 440, max: 3 }} gap={4}>
-                    {view.heads.map((e) => <HeadCard key={e.version ?? e.label} e={e} />)}
+                  <EnginesTable rows={view.rows} rule={view.ruleRow} />
+                  <Text type="supporting" color="secondary">
+                    WHO target product profile for a TB triage test: minimal sensitivity ≥{pct(view.who.minimal.sensitivity)} with
+                    specificity ≥{pct(view.who.minimal.specificity)}; optimal ≥{pct(view.who.optimal.sensitivity)} / ≥{pct(view.who.optimal.specificity)}.
+                    Confidence intervals: bootstrap (AUC) and Wilson (sensitivity, specificity).
+                  </Text>
+                  <Grid columns={{ minWidth: 360, max: 2 }} gap={4} align="start">
+                    <Card padding={5}>
+                      <VStack gap={3}>
+                        <Heading level={3}>ROC curves</Heading>
+                        <RocChart curves={view.curves} target={view.who.minimal} selected={selected} onSelect={setSelected}
+                          rule={view.ruleRow?.at ? { label: view.ruleRow.label, point: [1 - view.ruleRow.at.specificity, view.ruleRow.at.sensitivity] } : undefined} />
+                      </VStack>
+                    </Card>
+                    <Card padding={5}>
+                      <VStack gap={3}>
+                        <Heading level={3}>Targets and test set</Heading>
+                        <MetadataList columns="single" label={{ position: "start", width: 160 }}>
+                          <MetadataListItem label="WHO minimal">
+                            <Text type="body">Sensitivity ≥{pct(view.who.minimal.sensitivity)}, specificity ≥{pct(view.who.minimal.specificity)}</Text>
+                          </MetadataListItem>
+                          <MetadataListItem label="WHO optimal">
+                            <Text type="body">Sensitivity ≥{pct(view.who.optimal.sensitivity)}, specificity ≥{pct(view.who.optimal.specificity)}</Text>
+                          </MetadataListItem>
+                          <MetadataListItem label="Test set">
+                            <Text type="body">{ts?.n} chest X-rays, {ts?.tb} with TB</Text>
+                          </MetadataListItem>
+                          {ts?.sites && (
+                            <MetadataListItem label="Sites">
+                              <Text type="body">
+                                {Object.entries(ts.sites as Record<string, number>).map(([k, v]) => `${k[0].toUpperCase()}${k.slice(1)} ${v}`).join(", ")}
+                              </Text>
+                            </MetadataListItem>
+                          )}
+                          {d.split && (
+                            <MetadataListItem label="Split">
+                              <Text type="body">{d.split.dev} development, {d.split.test} test (seed {d.split.seed})</Text>
+                            </MetadataListItem>
+                          )}
+                          <MetadataListItem label="Source"><Text type="body">{ts?.source}</Text></MetadataListItem>
+                          <MetadataListItem label="Generated">
+                            <Timestamp value={d.generated_at} format="date_time" type="body" color="primary" />
+                          </MetadataListItem>
+                        </MetadataList>
+                      </VStack>
+                    </Card>
                   </Grid>
                 </VStack>
-              )}
 
-              {view.benchmarks.length > 0 && (
-                <VStack gap={4}>
-                  <SectionHeading
-                    title="Modules beyond TB, against Qure.ai where published"
-                    hint="Each module scored on a public benchmark the models were not trained on. Qure.ai figures are as they published them; where Qure published none, we say so. Research testing only."
-                  />
-                  <ModuleBenchmarks benchmarks={d.benchmarks} />
-                </VStack>
-              )}
-            </VStack>
-          )}
+                {view.heads.length > 0 && (
+                  <VStack gap={4}>
+                    <SectionHeading
+                      title="TB head candidates at both operating points"
+                      hint="Standard = threshold for ≥90% sensitivity on development data. High-sensitivity = ≥95% on development data, the point the engine uses for triage (declared before MedSigLIP results existed; post-hoc for heads already evaluated). External = trained on Shenzhen only, tested on Montgomery (a different country and scanner)."
+                    />
+                    <Grid columns={{ minWidth: 440, max: 3 }} gap={4}>
+                      {view.heads.map((e) => <HeadCard key={e.version ?? e.label} e={e} />)}
+                    </Grid>
+                  </VStack>
+                )}
+
+                {view.benchmarks.length > 0 && (
+                  <VStack gap={4}>
+                    <SectionHeading
+                      title="Modules beyond TB, against Qure.ai where published"
+                      hint="Each module scored on a public benchmark the models were not trained on. Qure.ai figures are as they published them; where Qure published none, we say so. Research testing only."
+                    />
+                    <ModuleBenchmarks benchmarks={d.benchmarks} />
+                  </VStack>
+                )}
+              </VStack>
+            )}
+            <ReaderAgreement />
+          </VStack>
         </LayoutContent>
       }
     />

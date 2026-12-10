@@ -18,12 +18,12 @@ from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadF
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from . import imaging
 from .config import get_settings
-from .db import Analysis, AuditEvent, FollowUp, Report, Screening, SessionLocal, Study, init_db, now
+from .db import Analysis, AuditEvent, Feedback, FollowUp, Report, Screening, SessionLocal, Study, init_db, now
 from .orthanc import orthanc
 from .engine import registry as engine_registry
 from . import modules
@@ -61,7 +61,7 @@ def startup() -> None:
 
 # ---------- serialization ----------
 
-def study_json(st: Study, full: bool = False) -> dict:
+def study_json(st: Study, full: bool = False, communicated_at: str | None = None) -> dict:
     last = st.analyses[-1] if st.analyses else None
     out = {
         "id": st.id,
@@ -76,14 +76,21 @@ def study_json(st: Study, full: bool = False) -> dict:
         "triage": (last.result or {}).get("triage") if last and last.status == "completed" else None,
         "tb": (last.result or {}).get("tb") if last and last.status == "completed" else None,
         "report_status": st.report.status if st.report else None,
+        "report_by": st.report.reviewer if st.report else "",  # the last person to save or sign it
+        "communicated_at": communicated_at,  # a critical result was passed on (latest), see /communications
         "flagged": [f["name"] for f in ((last.result or {}).get("findings") or []) if f.get("flag")][:4]
         if last and last.status == "completed" else [],
     }
     if full:
         out["analysis"] = analysis_json(last) if last else None
-        out["report"] = {"text": st.report.text, "status": st.report.status, "reviewer": st.report.reviewer,
-                         "updated_at": st.report.updated_at.isoformat()} if st.report else None
+        out["report"] = report_json(st.report) if st.report else None
     return out
+
+
+def report_json(rep: Report) -> dict:
+    signed = rep.signed_at or (rep.updated_at if rep.status == "reviewed" else None)
+    return {"text": rep.text, "status": rep.status, "reviewer": rep.reviewer, "updated_at": rep.updated_at.isoformat(),
+            "signed_at": signed.isoformat() if signed else None, "addenda": rep.addenda or []}
 
 
 def analysis_json(a: Analysis) -> dict:
@@ -161,15 +168,87 @@ def signed_in(x_careplix_user: str = Header(default="")) -> str:
 def list_studies(session: Session = Depends(db)) -> list[dict]:
     rows = session.scalars(select(Study).order_by(Study.created_at.desc()).limit(200)
                            .options(selectinload(Study.analyses), selectinload(Study.report))).all()
-    return [study_json(r) for r in rows]
+    told = {sid: at.isoformat() for sid, at in session.execute(
+        select(AuditEvent.study_id, func.max(AuditEvent.at)).where(
+            AuditEvent.kind == "critical_result_communicated", AuditEvent.study_id.in_([r.id for r in rows]))
+        .group_by(AuditEvent.study_id)).all()}
+    return [study_json(r, communicated_at=told.get(r.id)) for r in rows]
 
 
 @app.get("/api/studies/{study_id}")
 def get_study(study_id: str, session: Session = Depends(db)) -> dict:
-    out = study_json(load_study(session, study_id), full=True)
-    sc = session.scalar(select(Screening).where(Screening.study_id == study_id))
+    st = load_study(session, study_id)
+    comms = communications(session, study_id)
+    out = study_json(st, full=True, communicated_at=comms[-1]["at"] if comms else None)
+    out["communications"] = comms
+    last = st.analyses[-1] if st.analyses else None
+    out["feedback"] = [feedback_json(f) for f in session.scalars(
+        select(Feedback).where(Feedback.analysis_id == last.id).order_by(Feedback.at))] if last else []
+    out["context"], out["priors"] = dicom_context(st), priors(session, st)
+    sc = session.scalar(select(Screening).where(Screening.study_id == study_id)) if s.screening_on else None
     out["screening"] = screening_json(sc) if sc else None
     return out
+
+
+# ---------- the patient and the request, from the DICOM header; earlier studies of the same patient ----------
+
+GENERIC_PATIENT_IDS = {"", "0", "ANON", "ANONYMOUS", "UNKNOWN", "NONE", "NA", "N/A"}
+
+
+@lru_cache(maxsize=1024)
+def _dicom(orthanc_study_id: str, instance_id: str) -> tuple[dict, str]:
+    """(display context, Orthanc patient id or "") for a study; DICOM headers never change, so it is cached."""
+    tags = orthanc().instance_tags(instance_id)
+    info = orthanc().study(orthanc_study_id)
+
+    def age() -> str:
+        a = str(tags.get("PatientAge") or "").strip().upper()
+        if len(a) == 4 and a[:3].isdigit() and a[3] in "YMWD":
+            n = int(a[:3])
+            return f"{n} {dict(Y='y', M='mo', W='wk', D='d')[a[3]]}"
+        born, seen = str(tags.get("PatientBirthDate") or ""), str(tags.get("StudyDate") or "")
+        if len(born) == 8 and len(seen) == 8 and born.isdigit() and seen.isdigit():
+            years = int(seen[:4]) - int(born[:4]) - ((seen[4:] < born[4:]) and 1 or 0)
+            return f"{years} y" if 0 <= years < 130 else ""
+        return ""
+
+    def date(v: object) -> str:
+        v = str(v or "")
+        return f"{v[:4]}-{v[4:6]}-{v[6:8]}" if len(v) == 8 and v.isdigit() else ""
+
+    sex = {"M": "Male", "F": "Female", "O": "Other"}.get(str(tags.get("PatientSex") or "").upper(), "")
+    history = next((str(tags[k]) for k in ("AdditionalPatientHistory", "ReasonForTheRequestedProcedure",
+                                           "RequestedProcedureDescription", "AdmittingDiagnosesDescription")
+                    if str(tags.get(k) or "").strip()), "")
+    ctx = {"age": age(), "sex": sex, "study_date": date(tags.get("StudyDate")),
+           "description": str(tags.get("StudyDescription") or ""), "body_part": str(tags.get("BodyPartExamined") or ""),
+           "view": str(tags.get("ViewPosition") or ""), "history": history[:500],
+           "accession": str(tags.get("AccessionNumber") or "")[:64]}
+    pid = str(tags.get("PatientID") or "").strip()
+    patient = info.get("ParentPatient", "") if pid.upper() not in GENERIC_PATIENT_IDS else ""
+    return ctx, patient
+
+
+def dicom_context(st: Study) -> dict:
+    try:
+        return _dicom(st.orthanc_study_id, st.orthanc_instance_id)[0]
+    except Exception:  # noqa: BLE001 - the header is a nice-to-have; the study still opens without it
+        return {}
+
+
+def priors(session: Session, st: Study) -> list[dict]:
+    """Other studies of the same patient that RadAI holds, newest first (for comparison)."""
+    try:
+        patient = _dicom(st.orthanc_study_id, st.orthanc_instance_id)[1]
+        ids = [i for i in orthanc().patient_studies(patient) if i != st.orthanc_study_id] if patient else []
+    except Exception:  # noqa: BLE001
+        return []
+    if not ids:
+        return []
+    rows = session.scalars(select(Study).where(Study.orthanc_study_id.in_(ids))
+                           .options(selectinload(Study.analyses), selectinload(Study.report))).all()
+    out = [{**study_json(r), "study_date": dicom_context(r).get("study_date", "")} for r in rows]
+    return sorted(out, key=lambda x: (x["study_date"] or x["created_at"]), reverse=True)[:12]
 
 
 @app.post("/api/studies", status_code=201)
@@ -522,6 +601,8 @@ class ReportIn(BaseModel):
 def save_report(study_id: str, body: ReportIn, session: Session = Depends(db), user: str = Depends(signed_in)) -> dict:
     st = load_study(session, study_id)
     reviewer = user or body.reviewer.strip()[:120]  # signed in: the account signs, not a typed name
+    if st.report and st.report.status == "reviewed":
+        raise HTTPException(409, "This report is signed and final: add an addendum instead")
     if body.status not in ("draft", "reviewed"):
         raise HTTPException(422, "status must be draft or reviewed")
     if body.status == "reviewed" and not reviewer:
@@ -530,13 +611,140 @@ def save_report(study_id: str, body: ReportIn, session: Session = Depends(db), u
     import hashlib
 
     rep.text, rep.status, rep.reviewer = body.text[:20000], body.status, reviewer
+    if body.status == "reviewed":
+        rep.signed_at = now()
     session.add(rep)
     session.add(AuditEvent(study_id=st.id, actor=reviewer or "anonymous",
                            kind="report_reviewed" if body.status == "reviewed" else "report_saved",
                            payload={"text_sha256": hashlib.sha256(rep.text.encode()).hexdigest(),
                                     "length": len(rep.text)}))
     session.commit()
-    return study_json(load_study(session, study_id), full=True)
+    return get_study(study_id, session)
+
+
+class AddendumIn(BaseModel):
+    text: str
+    by: str = ""
+
+
+@app.post("/api/studies/{study_id}/report/addenda", status_code=201)
+def add_addendum(study_id: str, body: AddendumIn, session: Session = Depends(db),
+                 user: str = Depends(signed_in)) -> dict:
+    """Correct or add to a signed report. The signed text stays as it was; the addendum is signed and dated."""
+    import hashlib
+
+    st = load_study(session, study_id)
+    by, text = user or body.by.strip()[:120], body.text.strip()[:5000]
+    if not st.report or st.report.status != "reviewed":
+        raise HTTPException(409, "Only a signed report takes addenda: edit the draft instead")
+    if not by:
+        raise HTTPException(422, "Name the person signing the addendum")
+    if not text:
+        raise HTTPException(422, "The addendum is empty")
+    st.report.addenda = [*(st.report.addenda or []), {"text": text, "by": by, "at": now().isoformat()}]
+    session.add(AuditEvent(study_id=st.id, actor=by, kind="report_addendum",
+                           payload={"text_sha256": hashlib.sha256(text.encode()).hexdigest(), "length": len(text),
+                                    "number": len(st.report.addenda)}))
+    session.commit()
+    return get_study(study_id, session)
+
+
+# ---------- the radiologist's verdict on each AI output ----------
+
+def feedback_json(f: Feedback) -> dict:
+    return {"item": f.item, "verdict": f.verdict, "note": f.note, "reader": f.reader, "at": f.at.isoformat()}
+
+
+class FeedbackIn(BaseModel):
+    item: str
+    verdict: str  # agree | disagree | "" to clear
+    note: str = ""
+    reader: str = ""
+
+
+@app.put("/api/studies/{study_id}/feedback")
+def put_feedback(study_id: str, body: FeedbackIn, session: Session = Depends(db),
+                 user: str = Depends(signed_in)) -> dict:
+    """Agree or disagree with one AI output (the priority, or a finding) of the latest analysis."""
+    st = load_study(session, study_id)
+    reader, item = user or body.reader.strip()[:120], body.item.strip()[:160]
+    if body.verdict not in ("agree", "disagree", ""):
+        raise HTTPException(422, "verdict must be agree, disagree or empty")
+    if not reader:
+        raise HTTPException(422, "Name the reader")
+    if not item:
+        raise HTTPException(422, "Say which AI output this is about")
+    last = st.analyses[-1] if st.analyses else None
+    if not last or last.status != "completed":
+        raise HTTPException(409, "The AI has not finished reading this study")
+    f = session.scalar(select(Feedback).where(Feedback.analysis_id == last.id, Feedback.item == item,
+                                              Feedback.reader == reader))
+    if body.verdict:
+        f = f or Feedback(study_id=st.id, analysis_id=last.id, item=item, reader=reader)
+        f.verdict, f.note = body.verdict, body.note.strip()[:1000]
+        session.add(f)
+    elif f:
+        session.delete(f)
+    session.add(AuditEvent(study_id=st.id, actor=reader, kind="ai_feedback",
+                           payload={"analysis_id": last.id, "item": item, "verdict": body.verdict or "cleared",
+                                    "note": body.note.strip()[:300]}))
+    session.commit()
+    return {"feedback": [feedback_json(x) for x in session.scalars(
+        select(Feedback).where(Feedback.analysis_id == last.id).order_by(Feedback.at))]}
+
+
+@app.get("/api/feedback")
+def feedback_summary(session: Session = Depends(db)) -> dict:
+    """How often readers agreed with the AI in use, by exam and by output (feeds the Accuracy page)."""
+    rows = session.execute(select(Study.module, Feedback.item, Feedback.verdict, Feedback.study_id, Feedback.reader)
+                           .join(Study, Study.id == Feedback.study_id)).all()
+    modules: dict[str, dict] = {}
+    items: dict[tuple[str, str], dict] = {}
+    for module, item, verdict, sid, reader in rows:
+        m = modules.setdefault(module or "chest_xray", {"agree": 0, "disagree": 0, "studies": set(), "readers": set()})
+        m[verdict] = m.get(verdict, 0) + 1
+        m["studies"].add(sid)
+        m["readers"].add(reader)
+        i = items.setdefault((module or "chest_xray", item), {"agree": 0, "disagree": 0})
+        i[verdict] = i.get(verdict, 0) + 1
+    return {"modules": {k: {**v, "studies": len(v["studies"]), "readers": len(v["readers"])} for k, v in modules.items()},
+            "items": [{"module": k[0], "item": k[1], **v} for k, v in sorted(items.items())]}
+
+
+# ---------- critical results: who was told, how and when ----------
+
+def communications(session: Session, study_id: str) -> list[dict]:
+    rows = session.scalars(select(AuditEvent).where(AuditEvent.study_id == study_id,
+                                                    AuditEvent.kind == "critical_result_communicated")
+                           .order_by(AuditEvent.at)).all()
+    return [{"at": r.at.isoformat(), "by": r.actor, **r.payload} for r in rows]
+
+
+class CommunicationIn(BaseModel):
+    to: str
+    role: str = ""
+    method: str = "phone"
+    note: str = ""
+    by: str = ""
+
+
+@app.post("/api/studies/{study_id}/communications", status_code=201)
+def add_communication(study_id: str, body: CommunicationIn, session: Session = Depends(db),
+                      user: str = Depends(signed_in)) -> dict:
+    """Record that a critical or unexpected result was passed on to the care team (closed-loop communication)."""
+    st = load_study(session, study_id)
+    by, to = user or body.by.strip()[:120], body.to.strip()[:120]
+    if not by:
+        raise HTTPException(422, "Name the person who passed the result on")
+    if not to:
+        raise HTTPException(422, "Say who was told")
+    if body.method not in ("phone", "in person", "secure message", "other"):
+        raise HTTPException(422, "method must be phone, in person, secure message or other")
+    session.add(AuditEvent(study_id=st.id, actor=by, kind="critical_result_communicated",
+                           payload={"to": to, "role": body.role.strip()[:80], "method": body.method,
+                                    "note": body.note.strip()[:1000]}))
+    session.commit()
+    return {"communications": communications(session, study_id)}
 
 
 @app.get("/api/studies/{study_id}/audit")
@@ -546,7 +754,12 @@ def study_audit(study_id: str, session: Session = Depends(db)) -> list[dict]:
     return [{"at": r.at.isoformat(), "actor": r.actor, "kind": r.kind, "payload": r.payload} for r in rows]
 
 
-# ---------- Screen (step 1): symptoms, risk groups and coughs, on a phone ----------
+# ---------- Screen (Phase 2, off by default): symptoms, risk groups and coughs, on a phone ----------
+
+def screening_on() -> None:
+    if not s.screening_on:
+        raise HTTPException(404, "Community screening is parked for Phase 2")
+
 
 class ScreeningIn(BaseModel):
     site: str = ""
@@ -600,13 +813,13 @@ def _embeddings(sc: Screening):
     return np.load(io.BytesIO(sc.cough_embeddings)) if sc.cough_embeddings else None
 
 
-@app.get("/api/screenings")
+@app.get("/api/screenings", dependencies=[Depends(screening_on)])
 def list_screenings(session: Session = Depends(db)) -> list[dict]:
     rows = session.scalars(select(Screening).order_by(Screening.created_at.desc()).limit(200)).all()
     return [screening_json(r) for r in rows]
 
 
-@app.post("/api/screenings", status_code=201)
+@app.post("/api/screenings", status_code=201, dependencies=[Depends(screening_on)])
 def create_screening(body: ScreeningIn, session: Session = Depends(db), user: str = Depends(signed_in)) -> dict:
     intake = clean_intake(body)
     sc = Screening(site=body.site[:120], person_ref=body.person_ref[:64],
@@ -622,7 +835,7 @@ def create_screening(body: ScreeningIn, session: Session = Depends(db), user: st
     return screening_json(sc)
 
 
-@app.get("/api/screenings/{screening_id}")
+@app.get("/api/screenings/{screening_id}", dependencies=[Depends(screening_on)])
 def get_screening(screening_id: str, session: Session = Depends(db)) -> dict:
     sc = load_screening(session, screening_id)
     out = screening_json(sc)
@@ -633,7 +846,7 @@ def get_screening(screening_id: str, session: Session = Depends(db)) -> dict:
     return out
 
 
-@app.put("/api/screenings/{screening_id}")
+@app.put("/api/screenings/{screening_id}", dependencies=[Depends(screening_on)])
 def update_screening(screening_id: str, body: ScreeningIn, session: Session = Depends(db),
                      user: str = Depends(signed_in)) -> dict:
     """Health worker corrects the answers; cough heads that use clinical inputs are re-scored."""
@@ -664,7 +877,7 @@ def _read_audio(file: UploadFile) -> tuple[bytes, str]:
     return data, suffix
 
 
-@app.post("/api/screenings/{screening_id}/cough")
+@app.post("/api/screenings/{screening_id}/cough", dependencies=[Depends(screening_on)])
 def screening_cough(screening_id: str, file: UploadFile = File(...), session: Session = Depends(db)) -> dict:
     """Five solicited coughs -> quality gate -> HeAR -> cough heads -> updated suggestion."""
     import numpy as np
@@ -695,7 +908,7 @@ def screening_cough(screening_id: str, file: UploadFile = File(...), session: Se
     return get_screening(screening_id, session)
 
 
-@app.get("/api/screenings/{screening_id}/cough-audio")
+@app.get("/api/screenings/{screening_id}/cough-audio", dependencies=[Depends(screening_on)])
 def screening_cough_audio(screening_id: str, session: Session = Depends(db)) -> Response:
     sc = load_screening(session, screening_id)
     if not sc.cough_audio:
@@ -704,7 +917,7 @@ def screening_cough_audio(screening_id: str, session: Session = Depends(db)) -> 
                     headers={"Cache-Control": "private, max-age=3600"})
 
 
-@app.post("/api/screenings/interview")
+@app.post("/api/screenings/interview", dependencies=[Depends(screening_on)])
 def screening_interview(file: UploadFile = File(...)) -> dict:
     """The person answers aloud in their own language; Gemini fills the form for the health worker to confirm.
 
@@ -723,7 +936,7 @@ def screening_interview(file: UploadFile = File(...)) -> dict:
         raise HTTPException(502, f"Speech reader unavailable: {type(e).__name__}") from None
 
 
-@app.post("/api/screenings/{screening_id}/xray", status_code=201)
+@app.post("/api/screenings/{screening_id}/xray", status_code=201, dependencies=[Depends(screening_on)])
 def screening_xray(screening_id: str, file: UploadFile = File(...), session: Session = Depends(db)) -> dict:
     """Step 2: the person's chest X-ray, linked to their screening record and analysed by the X-ray engine."""
     sc = load_screening(session, screening_id)
@@ -737,7 +950,7 @@ def screening_xray(screening_id: str, file: UploadFile = File(...), session: Ses
     return get_screening(screening_id, session)
 
 
-@app.get("/api/screenings/{screening_id}/audit")
+@app.get("/api/screenings/{screening_id}/audit", dependencies=[Depends(screening_on)])
 def screening_audit(screening_id: str, session: Session = Depends(db)) -> list[dict]:
     load_screening(session, screening_id)
     rows = session.scalars(select(AuditEvent).where(AuditEvent.screening_id == screening_id)
@@ -787,9 +1000,43 @@ def followup_json(f: FollowUp) -> dict:
 @app.get("/api/followups")
 def list_followups(status: str = "", session: Session = Depends(db)) -> list[dict]:
     q = select(FollowUp).order_by(FollowUp.due_at.asc().nulls_last()).limit(500)
+    if not s.screening_on:
+        q = q.where(FollowUp.study_id.is_not(None))
     if status:
         q = q.where(FollowUp.status.in_(status.split(",")))
     return [followup_json(f) for f in session.scalars(q).all()]
+
+
+class FollowUpNew(BaseModel):
+    study_id: str
+    title: str
+    reason: str = ""
+    urgency: str = "routine"
+    due_days: int = 30
+    owner: str = ""
+
+
+@app.post("/api/followups", status_code=201)
+def recommend_followup(body: FollowUpNew, session: Session = Depends(db), user: str = Depends(signed_in)) -> dict:
+    """A radiologist's own follow-up recommendation for a study. It starts open, owned by the person who made it."""
+    from datetime import timedelta
+
+    st = load_study(session, body.study_id)
+    owner, title = user or body.owner.strip()[:120], body.title.strip()[:200]
+    if not owner:
+        raise HTTPException(422, "Name the person recommending this")
+    if not title:
+        raise HTTPException(422, "Say what should happen next")
+    if body.urgency not in ("urgent", "soon", "routine"):
+        raise HTTPException(422, "urgency must be urgent, soon or routine")
+    f = FollowUp(kind="radiologist", title=title, reason=body.reason.strip()[:2000], urgency=body.urgency,
+                 due_at=now() + timedelta(days=max(0, min(body.due_days, 3650))), status="open", owner=owner,
+                 study_id=st.id, source={"rule": "radiologist recommendation", "by": owner})
+    session.add(f)
+    session.add(AuditEvent(study_id=st.id, actor=owner, kind="followup_recommended",
+                           payload={"title": title, "urgency": body.urgency, "due_days": body.due_days}))
+    session.commit()
+    return followup_json(f)
 
 
 class FollowUpIn(BaseModel):

@@ -3,9 +3,10 @@
 > Working name. "RadAI" collides with Rad AI Inc. (US radiology reporting); see `docs/PRODUCT.md` for the
 > product definition (working name CarePlix Lung) and why it is built the way it is.
 
-TB screening from the doorstep to the signed report: **Screen** (phone: symptoms, risk groups, five coughs scored
-by Google HeAR; spoken answers in any language filled in by Gemini) → **Read** (chest X-ray) → **Review**
-(clinician) → **Track** (programme). Chest X-ray triage workspace built around the **CarePlix Engine**: a model-orchestration layer that, for each
+A reading tool for radiologists: AI triage of chest X-ray (TB and 37 findings), head CT, chest CT and bone X-ray,
+then **Read** → **Report** (draft from verified findings, sign, addenda, print) → **Communicate** critical results →
+**Track** follow-ups. The community **Screen** step (phone: symptoms and coughs) is parked for Phase 2 and off by
+default. Built around the **CarePlix Engine**: a model-orchestration layer that, for each
 task, uses only the best model that has passed **both** a licensing gate and a performance gate, and runs every
 other model in shadow for evaluation.
 
@@ -60,7 +61,9 @@ pre-specified for the MedSigLIP head. WHO TPP for a TB triage test: minimal ≥9
 No MedGemma variant can screen for TB, so MedGemma only drafts reports from findings the gated TB head verified.
 Details, ROC curves and CIs are on the app's **Accuracy** page (`training/eval/accuracy.json`).
 
-### Screen step (phone)
+### Screen step (phone): parked for Phase 2
+
+Off by default: set `FEATURES=screening` on the API and build the web app with `NEXT_PUBLIC_FEATURE_SCREENING=1`.
 
 | Part | How it decides | Status |
 |---|---|---|
@@ -187,7 +190,7 @@ api/            FastAPI service: app/engine (registry, gates, router, decisions,
 ct/             CT service: app/head.py (head CT bleeds), app/chest.py (nodules, risk, calcium, emphysema), eval/
 registry/       models.yaml: tasks, gates, model and dataset licences
 training/       tb/ (download, features, train), eval/ (head-to-head evaluation), metrics, MLflow tracking
-web/            Next.js app on the Astryx design system: worklist, study viewer, report, screening, Track, accuracy
+web/            Next.js app on the Astryx design system: worklist, study viewer, report, Track, accuracy (screening: Phase 2)
 docs/UX.md      Experience design: people, journeys J1–J6 with acceptance checks, verification
 infra/          docker-compose for Postgres + Orthanc (OHIF, DICOMweb, new-study hook)
 deploy/gcp/     Cloud Run / Cloud SQL / Cloud Build deployment

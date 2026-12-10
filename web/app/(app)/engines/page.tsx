@@ -17,6 +17,10 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { Token } from "@astryxdesign/core/Token";
 import { LicencesTable, ModelsTable, taskLabel, type LicenceRow, type ModelRow } from "@/components/registry-tables";
 import { type Json, api } from "@/lib/api";
+import { SCREENING } from "@/lib/features";
+
+/** Phase 2 entries (cough screening) stay out of the registry while screening is parked. */
+const shown = (e?: Json) => SCREENING || e?.phase !== 2;
 
 type View = "models" | "licences";
 
@@ -47,7 +51,8 @@ export default function Registry() {
   const data = useMemo(() => {
     if (!reg) return null;
     const avail: string[] = status?.available_models || [];
-    const tasks = Object.entries((reg.tasks ?? {}) as Record<string, Json[]>);
+    const tasks = Object.entries((reg.tasks ?? {}) as Record<string, Json[]>)
+      .filter(([task]) => shown(reg.task_definitions?.[task]));
     const models: ModelRow[] = tasks.flatMap(([task, rows]) => rows.map((a) => ({
       id: `${task}:${a.model}`, task, group: taskLabel(task), model: a.model, name: a.name, tier: a.tier,
       status: a.status, isAvailable: avail.includes(a.model),
@@ -55,12 +60,12 @@ export default function Registry() {
       metrics: Object.entries((a.metrics || {}) as Record<string, number>),
     })));
     const licences: LicenceRow[] = [
-      ...Object.entries((reg.models ?? {}) as Record<string, Json>).map(([k, m]): LicenceRow => ({
+      ...Object.entries((reg.models ?? {}) as Record<string, Json>).filter(([, m]) => shown(m)).map(([k, m]): LicenceRow => ({
         id: `model:${k}`, kind: "Model", name: m.name, detail: `${m.tier}${m.integrated === false ? " · not integrated" : ""}`,
         licence: m.licence?.weights || m.licence?.code || "–",
         commercial: sentence(String(m.licence?.commercial || "–").replace(/_/g, " ")), isVerified: !!m.licence?.verified,
       })),
-      ...Object.entries((reg.datasets ?? {}) as Record<string, Json>).map(([k, d]): LicenceRow => ({
+      ...Object.entries((reg.datasets ?? {}) as Record<string, Json>).filter(([, d]) => shown(d)).map(([k, d]): LicenceRow => ({
         id: `dataset:${k}`, kind: "Dataset", name: d.name, detail: "dataset", licence: d.licence || "none stated",
         commercial: sentence(String(d.commercial).replace(/_/g, " ")), isVerified: !!d.verified,
       })),
@@ -135,9 +140,9 @@ export default function Registry() {
                 </VStack>
               )
             ) : view === "models" ? (
-              <ModelsTable rows={models} groupOrder={data.groupOrder} defs={reg?.task_definitions ?? {}} />
+              <ModelsTable rows={models} groupOrder={data.groupOrder} defs={reg?.task_definitions ?? {}} models={reg?.models} />
             ) : (
-              <LicencesTable rows={licences} />
+              <LicencesTable rows={licences} models={reg?.models} />
             )}
           </VStack>
         </LayoutContent>

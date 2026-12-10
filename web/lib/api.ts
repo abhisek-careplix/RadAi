@@ -88,9 +88,37 @@ export type Study = {
   triage: { priority: string; reasons: string[] } | null;
   tb: TB | null;
   report_status: string | null;
+  /** the last person to save or sign the report ("" for the AI draft) */
+  report_by?: string;
+  /** when a critical result was last passed on to the care team */
+  communicated_at?: string | null;
   analysis?: Analysis | null;
-  report?: { text: string; status: string; reviewer: string; updated_at: string } | null;
+  report?: Report | null;
+  /** detail only */
+  context?: DicomContext;
+  priors?: Prior[];
+  feedback?: Verdict[];
+  communications?: Communication[];
+  /** Phase 2: only when community screening is switched on */
   screening?: Screening | null;
+};
+
+export type Addendum = { text: string; by: string; at: string };
+export type Report = {
+  text: string; status: string; reviewer: string; updated_at: string; signed_at?: string | null; addenda?: Addendum[];
+};
+/** From the DICOM header; any field may be empty for de-identified data. */
+export type DicomContext = {
+  age?: string; sex?: string; study_date?: string; description?: string; body_part?: string; view?: string;
+  history?: string; accession?: string;
+};
+export type Prior = Study & { study_date: string };
+/** A reader's verdict on one AI output: item is "priority" or the finding's name. */
+export type Verdict = { item: string; verdict: "agree" | "disagree"; note: string; reader: string; at: string };
+export type Communication = { at: string; by: string; to: string; role: string; method: string; note: string };
+export type FeedbackSummary = {
+  modules: Record<string, { agree: number; disagree: number; studies: number; readers: number }>;
+  items: { module: string; item: string; agree: number; disagree: number }[];
 };
 
 export type Intake = {
@@ -156,6 +184,9 @@ async function j<T>(r: Response): Promise<T> {
   return r.json();
 }
 
+const json = (method: string, body: unknown): RequestInit =>
+  ({ method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
 export const api = {
   studies: () => fetch("/api/studies", { cache: "no-store" }).then(j<Study[]>),
   study: (id: string) => fetch(`/api/studies/${id}`, { cache: "no-store" }).then(j<Study>),
@@ -199,6 +230,15 @@ export const api = {
     fd.append("file", file);
     return fetch(`/api/screenings/${id}/xray`, { method: "POST", body: fd }).then(j<Screening>);
   },
+  addendum: (id: string, body: { text: string; by?: string }) =>
+    fetch(`/api/studies/${id}/report/addenda`, json("POST", body)).then(j<Study>),
+  feedback: (id: string, body: { item: string; verdict: "agree" | "disagree" | ""; note?: string; reader?: string }) =>
+    fetch(`/api/studies/${id}/feedback`, json("PUT", body)).then(j<{ feedback: Verdict[] }>),
+  feedbackSummary: () => fetch("/api/feedback", { cache: "no-store" }).then(j<FeedbackSummary>),
+  communicate: (id: string, body: { to: string; role: string; method: string; note: string; by?: string }) =>
+    fetch(`/api/studies/${id}/communications`, json("POST", body)).then(j<{ communications: Communication[] }>),
+  recommendFollowup: (body: { study_id: string; title: string; reason: string; urgency: string; due_days: number; owner?: string }) =>
+    fetch("/api/followups", json("POST", body)).then(j<FollowUp>),
   reanalyze: (id: string) => fetch(`/api/studies/${id}/analyze`, { method: "POST" }).then(j<Analysis>),
   saveReport: (id: string, body: { text: string; status: string; reviewer: string }) =>
     fetch(`/api/studies/${id}/report`, {

@@ -45,6 +45,7 @@ tasks:
     description: Independent read used only to escalate (never to downgrade) priority
     gate: {kind: manual_review}
   cough_screen:
+    phase: 2  # community screening is parked for Phase 2: hidden from the reading tool
     description: Step 1 (Screen) - TB likelihood from solicited coughs (+ clinical answers), to decide who needs
       a chest X-ray. Escalate only - it can add people to the X-ray list, never remove anyone with symptoms.
     operating_point: high_sensitivity
@@ -272,6 +273,7 @@ models:
     tier: core
     checkpoint: google/hear-pytorch
     tasks: []
+    phase: 2
     note: Frozen audio backbone for the CarePlix cough heads (512-d embeddings of 2 s clips)
     licence:
       weights: Health AI Developer Foundations terms of use
@@ -285,6 +287,7 @@ models:
 
   cough-head-hear:
     name: CarePlix cough head (HeAR probe)
+    phase: 2
     tier: core
     tasks: [cough_screen]
     artifact: training/tb/artifacts/cough_head_hear.joblib
@@ -298,6 +301,7 @@ models:
 
   cough-clinical-head-hear:
     name: CarePlix cough + clinical head (HeAR probe)
+    phase: 2
     tier: core
     tasks: [cough_screen]
     artifact: training/tb/artifacts/cough_head_hear-clinical.joblib
@@ -493,6 +497,7 @@ datasets:
     checked: 2026-12-08
     verified: false
   coda-tb:
+    phase: 2  # cough screening data, parked with screening
     name: CODA TB DREAM solicited cough set (Synapse syn31472953)
     url: https://www.synapse.org/TBcough
     commercial: unclear

@@ -3,8 +3,9 @@
 /**
  * The model registry as rows (Astryx `table`, sortable, with `table-grouped` sections): every task's models with
  * their status and both gates, and every model and dataset licence. A gate that blocks shows its reasons in the row.
+ * Tasks and models the registry marks as Phase 2 (cough screening) are hidden unless community screening is on.
  */
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
@@ -18,10 +19,11 @@ import {
   type TableColumn,
 } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import type { Json } from "@/lib/api";
+import { type Json, api } from "@/lib/api";
+import { SCREENING } from "@/lib/features";
 
 export const TASK_LABEL: Record<string, string> = {
-  tb_screen: "TB screening", quality: "Image quality", findings: "Other findings", localize: "Localisation",
+  tb_screen: "Tuberculosis (chest X-ray)", quality: "Image quality", findings: "Other findings", localize: "Localisation",
   report: "Report drafting", second_opinion: "Independent second read",
 };
 
@@ -33,6 +35,47 @@ export function gateText(def?: Json): string {
     ? `Gate: ${Object.entries(def.gate.min as Record<string, number>).map(([k, v]) => `${k.replace(/_/g, " ")} ≥ ${v}`).join(" · ")}`
     : "Gate: no validated test set yet (advisory only)";
 }
+
+// ============= PHASE 2 =============
+
+/** A registry entry (task definition or model) parked with community screening for Phase 2. */
+const isPhase2 = (entry?: Json) => entry?.phase === 2;
+
+const NO_MODELS: Record<string, Json> = {};
+let registryRequest: Promise<Json> | null = null;
+
+/**
+ * Ids of the models the registry marks as Phase 2, or null until known. Read from `models` (the registry's
+ * `models` map) when the page passes it, otherwise from one shared read of the registry. Empty when screening is on.
+ */
+function useParkedModels(models?: Record<string, Json>): Set<string> | null {
+  const [fetched, setFetched] = useState<Record<string, Json> | null>(null);
+  useEffect(() => {
+    if (SCREENING || models) return;
+    let isCurrent = true;
+    registryRequest ??= api.registry();
+    registryRequest
+      .then((reg) => { if (isCurrent) setFetched((reg.models ?? {}) as Record<string, Json>); })
+      .catch(() => { registryRequest = null; });
+    return () => { isCurrent = false; };
+  }, [models]);
+  const source = SCREENING ? NO_MODELS : models ?? fetched;
+  return useMemo(
+    () => (source ? new Set(Object.entries(source).filter(([, m]) => isPhase2(m)).map(([id]) => id)) : null),
+    [source],
+  );
+}
+
+function ParkedNote() {
+  if (SCREENING) return null;
+  return (
+    <VStack padding={4}>
+      <Text type="supporting" color="secondary">Cough screening models are parked for Phase 2 and hidden here.</Text>
+    </VStack>
+  );
+}
+
+// ============= TABLES =============
 
 export type ModelRow = Record<string, unknown> & {
   id: string; task: string; group: string; model: string; name: string; tier: string;
@@ -100,8 +143,22 @@ const MODEL_COLUMNS: TableColumn<ModelRow>[] = [
 
 const byGate = (g: { passed: boolean; reasons: string[] }) => (g.passed ? 0 : 1);
 
-export function ModelsTable({ rows, groupOrder, defs }: { rows: ModelRow[]; groupOrder: string[]; defs: Record<string, Json> }) {
+export function ModelsTable({ rows: allRows, groupOrder: allGroups, defs, models }: {
+  rows: ModelRow[]; groupOrder: string[]; defs: Record<string, Json>;
+  /** the registry's `models` map; read from the registry when not given */
+  models?: Record<string, Json>;
+}) {
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const parkedModels = useParkedModels(models);
+  const { rows, groupOrder } = useMemo(() => {
+    if (SCREENING) return { rows: allRows, groupOrder: allGroups };
+    const parkedTasks = new Set(Object.keys(defs).filter((t) => isPhase2(defs[t])));
+    const parkedGroups = new Set([...parkedTasks].map(taskLabel));
+    return {
+      rows: allRows.filter((r) => !parkedTasks.has(r.task) && !parkedModels?.has(r.model)),
+      groupOrder: allGroups.filter((g) => !parkedGroups.has(g)),
+    };
+  }, [allRows, allGroups, defs, parkedModels]);
   const { sortedData, sortConfig } = useTableSortableState<ModelRow>({
     data: rows,
     comparators: {
@@ -143,9 +200,12 @@ export function ModelsTable({ rows, groupOrder, defs }: { rows: ModelRow[]; grou
     },
   });
   return (
-    <Table<ModelRow> data={grouped.data} columns={MODEL_COLUMNS} idKey={grouped.idKey} density="balanced" dividers="rows"
-      verticalAlign="top" textOverflow="wrap" plugins={{ grouped: grouped.plugin, sortable }}
-      emptyState={<EmptyState isCompact title="No models match" description="Clear the search or the status filter." />} />
+    <VStack gap={0}>
+      <Table<ModelRow> data={grouped.data} columns={MODEL_COLUMNS} idKey={grouped.idKey} density="balanced" dividers="rows"
+        verticalAlign="top" textOverflow="wrap" plugins={{ grouped: grouped.plugin, sortable }}
+        emptyState={<EmptyState isCompact title="No models match" description="Clear the search or the status filter." />} />
+      <ParkedNote />
+    </VStack>
   );
 }
 
@@ -167,15 +227,27 @@ const LICENCE_COLUMNS: TableColumn<LicenceRow>[] = [
   },
 ];
 
-export function LicencesTable({ rows }: { rows: LicenceRow[] }) {
+export function LicencesTable({ rows: allRows, models }: {
+  rows: LicenceRow[];
+  /** the registry's `models` map; read from the registry when not given */
+  models?: Record<string, Json>;
+}) {
+  const parkedModels = useParkedModels(models);
+  const rows = useMemo(
+    () => (parkedModels?.size ? allRows.filter((r) => !(r.kind === "Model" && parkedModels.has(r.id.replace(/^model:/, "")))) : allRows),
+    [allRows, parkedModels],
+  );
   const { sortedData, sortConfig } = useTableSortableState<LicenceRow>({
     data: rows,
     comparators: { isVerified: (a, b) => Number(b.isVerified) - Number(a.isVerified) },
   });
   const sortable = useTableSortable<LicenceRow>(sortConfig);
   return (
-    <Table<LicenceRow> data={sortedData} columns={LICENCE_COLUMNS} idKey="id" density="balanced" dividers="rows"
-      verticalAlign="top" textOverflow="wrap" plugins={{ sortable }}
-      emptyState={<EmptyState isCompact title="No licences match" description="Clear the search to see every model and dataset." />} />
+    <VStack gap={0}>
+      <Table<LicenceRow> data={sortedData} columns={LICENCE_COLUMNS} idKey="id" density="balanced" dividers="rows"
+        verticalAlign="top" textOverflow="wrap" plugins={{ sortable }}
+        emptyState={<EmptyState isCompact title="No licences match" description="Clear the search to see every model and dataset." />} />
+      <ParkedNote />
+    </VStack>
   );
 }

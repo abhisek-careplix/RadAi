@@ -1,16 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { Banner } from "@astryxdesign/core/Banner";
 import { VStack } from "@astryxdesign/core/Layout";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import { Token } from "@astryxdesign/core/Token";
+import { CriticalResult, Priors, StudyFollowUps, Verdict } from "@/components/review";
 import { Bar, GateToken, Section } from "@/components/ui";
-import { api, MODULES, type FollowUp, type Result, type Study } from "@/lib/api";
+import { MODULES, type ModuleFinding, type Result, type Study } from "@/lib/api";
 import { clean, detail } from "@/lib/studies";
 
-const FOLLOW_UP: Record<string, "blue" | "green" | "gray" | "default"> = { open: "blue", done: "green", dismissed: "gray" };
+/** The verdict key for a finding: its name, and its location when one finding type can appear more than once. */
+export const findingItem = (f: ModuleFinding) => `${f.name}${f.location ? ` · ${f.location}` : ""}`.slice(0, 160);
 
 function value(m: { value: number }): string {
   if (typeof m.value !== "number") return String(m.value);
@@ -18,23 +18,26 @@ function value(m: { value: number }): string {
   return m.value.toFixed(m.value < 10 ? 1 : 0);
 }
 
-/** The suggested priority and every reason behind it, for any exam. */
+/** The suggested priority and every reason behind it, for any exam, with the reader's verdict on it. */
 export function PriorityCallout({ r, empty }: { r: Result; empty: string }) {
   const p = r.triage.priority;
   const status = p === "review first" ? "error" : p === "routine" ? "success" : "warning";
   return (
-    <Banner status={status} collapsible={false}
-      title={`${p.charAt(0).toUpperCase()}${p.slice(1)}`}
-      description="Decision support only. The reading clinician decides; nothing is acted on automatically.">
-      {r.triage.reasons.length ? (
-        <List density="compact">
-          {r.triage.reasons.map((x) => (
-            <ListItem key={x} align="start" label={<Text type="body">{clean(x)}</Text>}
-              description={detail(x) ? <Text type="supporting" color="secondary">{detail(x)}</Text> : undefined} />
-          ))}
-        </List>
-      ) : <Text type="body" color="secondary">{empty}</Text>}
-    </Banner>
+    <VStack gap={2}>
+      <Banner status={status} collapsible={false}
+        title={`${p.charAt(0).toUpperCase()}${p.slice(1)}`}
+        description="Decision support only. The reading clinician decides; nothing is acted on automatically.">
+        {r.triage.reasons.length ? (
+          <List density="compact">
+            {r.triage.reasons.map((x) => (
+              <ListItem key={x} align="start" label={<Text type="body">{clean(x)}</Text>}
+                description={detail(x) ? <Text type="supporting" color="secondary">{detail(x)}</Text> : undefined} />
+            ))}
+          </List>
+        ) : <Text type="body" color="secondary">{empty}</Text>}
+      </Banner>
+      <Verdict item="priority" what="the suggested priority" />
+    </VStack>
   );
 }
 
@@ -43,13 +46,10 @@ export function ModuleSummary({ study }: { study: Study }) {
   const r = study.analysis!.result!;
   const findings = r.findings || [];
   const meas = Object.entries(r.measurements || {});
-  const [fus, setFus] = useState<FollowUp[]>([]);
-  useEffect(() => {
-    api.followups().then((all) => setFus(all.filter((f) => f.study_id === study.id))).catch(() => {});
-  }, [study.id]);
 
   return (
     <VStack gap={6}>
+      <CriticalResult />
       <Section title="Suggested priority" aside={`${MODULES[r.module || ""] || r.module} · engine ${r.engine_version} · ${r.mode}`}>
         <PriorityCallout r={r} empty="No model flagged a finding." />
       </Section>
@@ -64,6 +64,7 @@ export function ModuleSummary({ study }: { study: Study }) {
                 value={f.score} strong={f.flag} threshold={f.threshold}
                 note={[`threshold ${f.threshold.toFixed(2)}`, f.model, f.detail].filter(Boolean).join(" · ")} />
               <GateToken validated={f.validated} />
+              {f.flag && <Verdict item={findingItem(f)} what={f.name} />}
             </VStack>
           ))}
         </VStack>
@@ -90,16 +91,8 @@ export function ModuleSummary({ study }: { study: Study }) {
         </Section>
       )}
 
-      {fus.length > 0 && (
-        <Section title="Follow-ups" aside="managed in Track">
-          <List density="compact" hasDividers>
-            {fus.map((f) => (
-              <ListItem key={f.id} label={f.title} description={[f.reason, f.source?.rule].filter(Boolean).join(" · ")}
-                href="/track" endContent={<Token size="sm" color={FOLLOW_UP[f.status] || "default"} label={f.status} />} />
-            ))}
-          </List>
-        </Section>
-      )}
+      <StudyFollowUps />
+      <Priors />
 
       {(r.notes?.length || 0) > 0 && (
         <Section title="Notes">

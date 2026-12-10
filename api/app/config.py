@@ -73,6 +73,13 @@ class Settings(BaseSettings):
     write_back_to_pacs: bool = True  # store the AI heatmap as a Secondary Capture series in the study
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     max_upload_mb: int = 50
+    # Optional product areas, comma separated. "screening" turns on the Phase 2 community screen (symptoms + cough
+    # on a phone); off by default, so RadAI is a radiologist reading tool and the screening endpoints answer 404.
+    features: str = ""
+
+    @property
+    def screening_on(self) -> bool:
+        return "screening" in {f.strip() for f in self.features.split(",")}
 
     @property
     def enabled(self) -> set[str]:

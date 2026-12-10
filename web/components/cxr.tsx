@@ -1,6 +1,6 @@
 "use client";
 
-// Chest X-ray panels for the study page: the summary (priority, quality, TB screen, independent reader), the findings
+// Chest X-ray panels for the study page: the summary (priority, quality, tuberculosis, independent reader), the findings
 // and the panel of pre-trained readers, each beside how it scored on our held-out test set.
 import { useEffect, useState } from "react";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -14,8 +14,10 @@ import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { Token } from "@astryxdesign/core/Token";
 import { PriorityCallout } from "@/components/module";
+import { CriticalResult, Priors, StudyFollowUps, Verdict } from "@/components/review";
 import { Bar, GateToken, Section } from "@/components/ui";
 import { api, type Measured, type ModuleFinding, type Study } from "@/lib/api";
+import { SCREENING } from "@/lib/features";
 
 const CALL: Record<string, { color: "red" | "orange" | "green" | "gray"; bar: "error" | "warning" | "success" | "neutral" }> = {
   positive: { color: "red", bar: "error" }, indeterminate: { color: "orange", bar: "warning" },
@@ -29,7 +31,8 @@ export function CxrSummary({ study }: { study: Study }) {
   const sc = study.screening;
   return (
     <VStack gap={6}>
-      {sc && (
+      <CriticalResult />
+      {SCREENING && sc && (
         <Section title="Screening" aside={sc.site || undefined}>
           <List density="compact" hasDividers>
             <ListItem href={`/screenings/${sc.id}`}
@@ -53,7 +56,7 @@ export function CxrSummary({ study }: { study: Study }) {
         </Text>
       </Section>
 
-      <Section title="TB screening" aside={tb?.name}>
+      <Section title="Tuberculosis" aside={tb?.name}>
         {tb ? (
           <Card padding={4}>
             <VStack gap={3}>
@@ -80,6 +83,7 @@ export function CxrSummary({ study }: { study: Study }) {
                   </List>
                 </Collapsible>
               )}
+              <Verdict item="Tuberculosis" what="the TB call" />
             </VStack>
           </Card>
         ) : <Text type="body" color="secondary">No TB model is available for this study.</Text>}
@@ -108,6 +112,9 @@ export function CxrSummary({ study }: { study: Study }) {
           <Card variant="blue" padding={4}><Text type="body">{r.report_parts.patient_summary}</Text></Card>
         </Section>
       )}
+
+      <StudyFollowUps />
+      <Priors />
     </VStack>
   );
 }
@@ -123,7 +130,7 @@ export function CxrFindings({ study }: { study: Study }) {
     <VStack gap={6}>
       <Section title="Verified findings" aside="what reports may say">
         <MetadataList columns="single" label={{ position: "start", width: 120 }}>
-          <MetadataListItem label="TB screening"><Text type="body">{r.verified?.tb_screening?.result || "–"}</Text></MetadataListItem>
+          <MetadataListItem label="Tuberculosis"><Text type="body">{r.verified?.tb_screening?.result || "–"}</Text></MetadataListItem>
           {r.verified?.tb_screening?.evidence_location?.length ? (
             <MetadataListItem label="Evidence in"><Text type="body">{r.verified.tb_screening.evidence_location.join(", ")}</Text></MetadataListItem>
           ) : null}
@@ -167,8 +174,11 @@ function XraydarFindings({ findings, urgency }: { findings: ModuleFinding[]; urg
       {flagged.length === 0 && !all && <Text type="body" color="secondary">No finding is over its threshold. Highest scores:</Text>}
       <VStack gap={3}>
         {shown.map((f) => (
-          <Bar key={f.name} name={`${f.name}${f.flag && f.urgency ? ` · ${f.urgency}` : ""}`} value={f.score} strong={f.flag}
-            threshold={f.threshold} />
+          <VStack gap={1} key={f.name}>
+            <Bar name={`${f.name}${f.flag && f.urgency ? ` · ${f.urgency}` : ""}`} value={f.score} strong={f.flag}
+              threshold={f.threshold} />
+            {f.flag && <Verdict item={f.name} />}
+          </VStack>
         ))}
       </VStack>
       <HStack><Button size="sm" variant="ghost" label={all ? "Show fewer" : `Show all ${findings.length}`} onClick={() => setAll(!all)} /></HStack>

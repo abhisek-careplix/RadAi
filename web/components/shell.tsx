@@ -22,18 +22,19 @@ import {
   Smartphone,
   Users,
 } from "lucide-react";
+import { SCREENING } from "@/lib/features";
 import { useMe } from "@/lib/me";
 
-/** Where each page sits in the navigation; the longest matching prefix wins. */
+/** Where each page sits in the navigation; the longest matching prefix wins. Screening is Phase 2 (off by default). */
 const NAV = [
   { section: "Read", items: [{ href: "/", label: "Worklist", icon: ListTodo }] },
-  {
-    section: "Screen",
+  ...(SCREENING ? [{
+    section: "Screen (Phase 2)",
     items: [
       { href: "/screen", label: "New screening", icon: Smartphone },
       { href: "/screenings", label: "Screenings", icon: Users },
     ],
-  },
+  }] : []),
   { section: "Follow up", items: [{ href: "/track", label: "Track", icon: ClipboardList }] },
   {
     section: "Quality",

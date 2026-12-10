@@ -4,6 +4,7 @@
  * Follow-up lanes (Astryx `kanban-board`): one lane per status, cards sorted so overdue and urgent work sits on top.
  * A card moves by dragging it to another lane (a long press lifts it on touch) or, from the keyboard, with its
  * buttons and its "Move to" menu. The board only reports the move; the page decides what it means and saves it.
+ * While community screening is parked (Phase 2) the board shows only follow-ups tied to a study.
  */
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { Button } from "@astryxdesign/core/Button";
@@ -21,6 +22,7 @@ import { Timestamp } from "@astryxdesign/core/Timestamp";
 import { useLongPress } from "@astryxdesign/core/hooks";
 import { Ban, CircleCheck, CircleDashed, Inbox } from "lucide-react";
 import type { FollowUp } from "@/lib/api";
+import { SCREENING } from "@/lib/features";
 
 export type Status = FollowUp["status"];
 type Dot = "success" | "warning" | "error" | "accent" | "neutral";
@@ -74,6 +76,11 @@ export function byPriority(a: FollowUp, b: FollowUp): number {
 const OWNER_LABEL: Record<Status, string> = {
   suggested: "Last moved by", open: "Accepted by", done: "Completed by", dismissed: "Dismissed by",
 };
+
+/** A radiologist's own recommendation, rather than one suggested by a published rule. */
+const isRecommendation = (f: FollowUp) => f.kind === "radiologist" || f.source?.rule === "radiologist recommendation";
+/** Who recommended it: kept on the source, since the owner changes as people move the card. */
+const recommender = (f: FollowUp) => String(f.source?.by || f.owner || "a radiologist");
 
 // Pointer travel before a press becomes a drag, so clicks on the card's controls still register.
 const DRAG_THRESHOLD = 5;
@@ -145,6 +152,10 @@ function FollowUpBody({ f, canAct, lanes, onMove }: {
 }) {
   const locked = canAct ? undefined : "Enter your name first: every action is recorded against a named person";
   const active = f.status === "suggested" || f.status === "open";
+  const isRecommended = isRecommendation(f);
+  const screeningId = SCREENING ? f.screening_id : null;
+  // a recommendation starts open under the person who made it: "Accepted by" would only repeat them
+  const isOwnerShown = !!f.owner && !(isRecommended && f.status === "open" && f.owner === recommender(f));
   return (
     <VStack gap={2}>
       <HStack hAlign="between" vAlign="start" gap={2}>
@@ -172,22 +183,25 @@ function FollowUpBody({ f, canAct, lanes, onMove }: {
       {f.result && <Text type="body">Result: {f.result}</Text>}
 
       <VStack gap={0.5}>
-        {f.source?.rule && <Text type="supporting" color="secondary">Rule: {String(f.source.rule)}</Text>}
+        {isRecommended ? (
+          <Text type="supporting" color="secondary">Recommended by {recommender(f)}</Text>
+        ) : f.source?.rule && <Text type="supporting" color="secondary">Rule: {String(f.source.rule)}</Text>}
         {f.due_at && (
           <Text type="supporting" color="secondary">
             Due <Timestamp value={f.due_at} format="date" type="inherit" color="inherit" />
           </Text>
         )}
-        {f.owner && <Text type="supporting" color="secondary">{OWNER_LABEL[f.status]} {f.owner}</Text>}
+        {isOwnerShown && <Text type="supporting" color="secondary">{OWNER_LABEL[f.status]} {f.owner}</Text>}
         <Text type="supporting" color="secondary">
-          Suggested <Timestamp value={f.created_at} format="relative" type="inherit" color="inherit" />
+          {isRecommended ? "Recommended" : "Suggested"}{" "}
+          <Timestamp value={f.created_at} format="relative" type="inherit" color="inherit" />
         </Text>
       </VStack>
 
-      {(f.study_id || f.screening_id || active) && (
+      {(f.study_id || screeningId || active) && (
         <HStack gap={3} vAlign="center" wrap="wrap">
           {f.study_id && <Link href={`/studies/${f.study_id}`} type="supporting">Study</Link>}
-          {f.screening_id && <Link href={`/screenings/${f.screening_id}`} type="supporting">Screening</Link>}
+          {screeningId && <Link href={`/screenings/${screeningId}`} type="supporting">Screening</Link>}
           {active && (
             <>
               <StackItem size="fill" />
@@ -244,7 +258,7 @@ function LaneColumn({ lane, count, isWide, isLoading, children }: {
   );
 }
 
-export function TrackBoard({ rows, lanes, isWide, canAct, onMove, onBlocked }: {
+export function TrackBoard({ rows: allRows, lanes, isWide, canAct, onMove, onBlocked }: {
   rows: FollowUp[] | null;
   lanes: Lane[];
   /** lanes side by side (each scrolls on its own) or stacked */
@@ -261,6 +275,8 @@ export function TrackBoard({ rows, lanes, isWide, canAct, onMove, onBlocked }: {
   // A finger lifts a card with a long press, so a swipe that starts on a card still scrolls.
   const liftRef = useRef<(() => void) | null>(null);
   const longPress = useLongPress({ onLongPress: () => liftRef.current?.() });
+  // follow-ups with no study came from a screening alone, which is parked for Phase 2
+  const rows = SCREENING || !allRows ? allRows : allRows.filter((f) => f.study_id);
 
   // One non-passive listener on the board, registered before any touch starts, so a carried card's moves can be held.
   useEffect(() => {

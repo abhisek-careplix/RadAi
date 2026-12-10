@@ -30,6 +30,7 @@ import { Token } from "@astryxdesign/core/Token";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { ListTodo, Upload } from "lucide-react";
 import { ImportDialog } from "@/components/import-dialog";
+import { contextLine } from "@/components/review";
 import { api, type Study } from "@/lib/api";
 import { clean, DOT, EXAM, exam, GROUPS, group, needsSeries, reason, thumb, type Group } from "@/lib/studies";
 
@@ -56,6 +57,12 @@ function useStudies() {
   return { studies, err, load };
 }
 
+/** Who has the report: so two readers do not pick up the same study. */
+function who(s: Study): string {
+  if (s.report_status === "reviewed") return s.report_by ? `signed by ${s.report_by.split("@")[0]}` : "";
+  return s.report_by ? `draft by ${s.report_by.split("@")[0]}` : "";
+}
+
 function Rows({ studies, selectedId, onSelect, onOpen }: {
   studies: Study[]; selectedId: string | null; onSelect: (id: string) => void; onOpen: (id: string) => void;
 }) {
@@ -78,7 +85,7 @@ function Rows({ studies, selectedId, onSelect, onOpen }: {
               <ListItem
                 key={s.id}
                 label={s.label}
-                description={`${exam(s)} · ${reason(s)}`}
+                description={[exam(s), reason(s), who(s)].filter(Boolean).join(" · ")}
                 startContent={<Thumbnail src={thumb(s.id, 128)} alt={`${exam(s)} image`} label={s.label} />}
                 endContent={
                   <HStack gap={3} vAlign="center">
@@ -124,9 +131,12 @@ function Inspector({ id, summary, onRerun }: { id: string; summary: Study; onRer
           <Token size="sm" label={exam(s)} />
           {s.report_status === "reviewed"
             ? <Token size="sm" color="green" label={`Signed${s.report?.reviewer ? ` by ${s.report.reviewer}` : ""}`} />
-            : <Token size="sm" color="gray" label="Not signed" />}
+            : s.report_by ? <Token size="sm" color="blue" label={`Draft by ${s.report_by}`} />
+              : <Token size="sm" color="gray" label="Not signed" />}
+          {s.communicated_at && <Token size="sm" color="green" label="Result passed on" />}
         </HStack>
         <Heading level={2}>{s.label}</Heading>
+        {contextLine(s.context, s.label) && <Text type="body">{contextLine(s.context, s.label)}</Text>}
         <Text type="supporting" color="secondary">{reason(s)}</Text>
       </VStack>
 
@@ -155,7 +165,7 @@ function Inspector({ id, summary, onRerun }: { id: string; summary: Study; onRer
           <Heading level={3}>AI findings</Heading>
           <List density="compact" hasDividers>
             {tb && (
-              <ListItem label={`TB screen: ${tb.call}`} description={`Score ${tb.score.toFixed(2)} against threshold ${tb.threshold.toFixed(2)}`}
+              <ListItem label={`Tuberculosis: ${tb.call}`} description={`Score ${tb.score.toFixed(2)} against threshold ${tb.threshold.toFixed(2)}`}
                 endContent={<Token size="sm" color={tb.validated ? "green" : "gray"} label={tb.validated ? "Gate-cleared" : "Research only"} />} />
             )}
             {flagged.map((f, i) => (
@@ -175,6 +185,10 @@ function Inspector({ id, summary, onRerun }: { id: string; summary: Study; onRer
         <MetadataListItem label="Exam"><Text type="body">{exam(s)} · {s.modality}</Text></MetadataListItem>
         <MetadataListItem label="Source"><Text type="body">{s.source === "pacs" ? "Received from PACS" : "Uploaded"}</Text></MetadataListItem>
         <MetadataListItem label="Received"><Timestamp value={s.created_at} format="date_time" color="primary" type="body" /></MetadataListItem>
+        {s.context?.history && <MetadataListItem label="History"><Text type="body">{s.context.history}</Text></MetadataListItem>}
+        {(s.priors?.length || 0) > 0 && (
+          <MetadataListItem label="Same patient"><Text type="body">{s.priors!.length} other stud{s.priors!.length > 1 ? "ies" : "y"} of this patient</Text></MetadataListItem>
+        )}
         <MetadataListItem label="Study ID"><Text type="body">{s.id}</Text></MetadataListItem>
       </MetadataList>
     </VStack>
