@@ -45,8 +45,10 @@ export function useStack(study: Study | null): Stack | null {
   const [stack, setStack] = useState<Stack | null>(null);
   const id = study?.id;
   const isCt = study?.modality === "CT" && (study?.module === "chest_ct" || study?.module === "head_ct");
-  // open on the slice the AI ranked first (its top evidence), else the study's own key image
-  const first = study?.analysis?.result?.evidence?.[0]?.slice;
+  // open on the slice the AI ranked first (its top evidence) when it flagged something, else the study's own key
+  // image (the middle of the series): on a normal scan the "top" slice is just noise, often the skull base
+  const flagged = (study?.analysis?.result?.findings || []).some((f) => f.flag);
+  const first = flagged ? study?.analysis?.result?.evidence?.[0]?.slice : undefined;
   useEffect(() => {
     if (!id || !isCt) return;
     let live = true;

@@ -150,10 +150,12 @@ deploy() {
   local common="--region $REGION --min-instances 0 --max-instances 1 $LABELS --execution-environment gen2"
 
   log "radai-orthanc (scales to zero; DICOM stored in Cloud SQL)"
+  # Readers reach OHIF through the web app at /orthanc/ohif/ (IAP sign-in), not at Orthanc's own /ohif/: OHIF's
+  # router must know that path (OHIF.RouterBasename), or it matches no route and never loads the study.
   g run deploy radai-orthanc --image "$AR/orthanc:latest" $common --service-account "$(sa orthanc)" \
     --no-allow-unauthenticated --port 8042 --cpu 1 --memory 2Gi --cpu-throttling \
     --add-cloudsql-instances "$CONN" \
-    --set-env-vars "^@^ORTHANC__NAME=CAREPLIX-RADAI@ORTHANC__AUTHENTICATION_ENABLED=true@ORTHANC__STABLE_AGE=10@DICOM_WEB_PLUGIN_ENABLED=true@OHIF_PLUGIN_ENABLED=true@ORTHANC__OHIF__DATA_SOURCE=dicom-web@POSTGRESQL_PLUGIN_ENABLED=true@ORTHANC__POSTGRESQL__HOST=/cloudsql/$CONN@ORTHANC__POSTGRESQL__DATABASE=radai_orthanc@ORTHANC__POSTGRESQL__USERNAME=radai@ORTHANC__POSTGRESQL__ENABLE_STORAGE=true@ORTHANC__POSTGRESQL__INDEX_CONNECTIONS_COUNT=1@ORTHANC__LUA_SCRIPTS=[\"/scripts/radai.lua\"]@RADAI_WEBHOOK_URL=$API/api/orthanc/stable-study@RADAI_WEBHOOK_AUDIENCE=$API" \
+    --set-env-vars "^@^ORTHANC__NAME=CAREPLIX-RADAI@ORTHANC__AUTHENTICATION_ENABLED=true@ORTHANC__STABLE_AGE=10@DICOM_WEB_PLUGIN_ENABLED=true@OHIF_PLUGIN_ENABLED=true@ORTHANC__OHIF__DATA_SOURCE=dicom-web@ORTHANC__OHIF__ROUTER_BASENAME=/orthanc/ohif/@POSTGRESQL_PLUGIN_ENABLED=true@ORTHANC__POSTGRESQL__HOST=/cloudsql/$CONN@ORTHANC__POSTGRESQL__DATABASE=radai_orthanc@ORTHANC__POSTGRESQL__USERNAME=radai@ORTHANC__POSTGRESQL__ENABLE_STORAGE=true@ORTHANC__POSTGRESQL__INDEX_CONNECTIONS_COUNT=1@ORTHANC__LUA_SCRIPTS=[\"/scripts/radai.lua\"]@RADAI_WEBHOOK_URL=$API/api/orthanc/stable-study@RADAI_WEBHOOK_AUDIENCE=$API" \
     --set-secrets "ORTHANC__REGISTERED_USERS=radai-orthanc-users:latest,ORTHANC__POSTGRESQL__PASSWORD=radai-db-password:latest,RADAI_WEBHOOK_TOKEN=radai-webhook-token:latest"
 
   log "radai-medgemma (llama.cpp router on CPU: MedGemma 2 26B, 2 E4B, 1.5; scales to zero)"

@@ -86,6 +86,12 @@ Gleamer/DeepHealth, Oxipit/Sectra, Rad AI and PowerScribe. Sources are in the pr
   - Each nodule is boxed on its slices.
   - A CT opens on the slice the AI ranked first, not on an arbitrary one.
 
+- Found after review (12 December): "Open in OHIF" did nothing on the hosted site. Two faults: every app link went
+  through the Next.js router, which fetched the viewer as an app page (`?_rsc=`) instead of opening it; and OHIF's
+  router expected `/ohif/` while readers reach it at `/orthanc/ohif/`, so it never asked for the images.
+- Fixed: only the app's own pages use the router (the viewer, API files and other sites are plain links), and
+  Orthanc runs with `OHIF.RouterBasename` = `/orthanc/ohif/` (in deploy.sh).
+
 **R4 Judge the AI**
 - Before: worked.
 - Found in review: the reasons mixed findings with licence and gate notes.
