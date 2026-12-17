@@ -191,3 +191,29 @@ def test_product_cards_are_plain_text():
             assert isinstance(p.get(key, ""), str), (pid, key)
         for key in ("performance", "limitations"):
             assert all(isinstance(x, str) for x in p.get(key) or []), (pid, key, p.get(key))
+
+
+OLD_DRAFT = """CAREPLIX RADAI · AI-ASSISTED DRAFT · REQUIRES RADIOLOGIST REVIEW
+
+TECHNIQUE: PA chest radiograph; quality adequate.
+
+FINDINGS:
+Features that can be seen in pulmonary tuberculosis were flagged in the right upper zone.
+
+IMPRESSION:
+1. TB screening positive; microbiological confirmation required.
+
+ENGINE CHECK: the draft contains statements not backed by verified findings:
+  - [effusion] Small left effusion.
+
+TB model: CarePlix TB head (RAD-DINO probe) (tb-head-raddino-20261207), score 0.99, threshold 0.32 (high_sensitivity); performance gate passed; licence gate NOT passed (non-commercial testing only).
+Engine 0.6.0 · mode research · registry 1a2b3c"""
+
+
+def test_old_drafts_read_clinically():
+    out = present.clean_draft(OLD_DRAFT)
+    assert not DENY.search(out), DENY.search(out)[0]
+    assert out.startswith("TECHNIQUE:") and "FINDINGS:" in out and "IMPRESSION:" in out
+    assert "TB model:" not in out and "ENGINE CHECK" not in out and "Engine 0.6.0" not in out
+    ct = present.clean_draft("EXAM: Non-contrast head ct\n\nFINDINGS:\nx\n\nAI draft by medgemma-2-26b from verified findings only.")
+    assert ct == "EXAM: Non-contrast head CT\n\nFINDINGS:\nx"

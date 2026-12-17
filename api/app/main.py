@@ -102,7 +102,10 @@ def study_json(st: Study, full: bool = False, communicated_at: str | None = None
 
 def report_json(rep: Report) -> dict:
     signed = rep.signed_at or (rep.updated_at if rep.status == "reviewed" else None)
-    return {"text": rep.text, "status": rep.status, "reviewer": rep.reviewer, "updated_at": rep.updated_at.isoformat(),
+    # an unsigned draft from an earlier engine may still carry model lines: a customer reads the clinical text only.
+    # A signed report is the radiologist's own text and is never changed.
+    text = rep.text if present.is_internal() or rep.status == "reviewed" else present.clean_draft(rep.text)
+    return {"text": text, "status": rep.status, "reviewer": rep.reviewer, "updated_at": rep.updated_at.isoformat(),
             "signed_at": signed.isoformat() if signed else None, "addenda": rep.addenda or [],
             "source": rep.source or ""}  # ai: started from the AI draft; template; manual
 

@@ -241,6 +241,8 @@ def public(result: dict | None) -> dict | None:
         return out
     out: dict = {k: result[k] for k in ("image", "series", "report", "unsupported", "decision_support_only",
                                         "clinician_review_required") if k in result}
+    if out.get("report"):
+        out["report"] = clean_draft(out["report"])
     out["module"] = module
     if module == "chest_xray":
         tb = result.get("tb") or {}
@@ -269,6 +271,23 @@ def public(result: dict | None) -> dict | None:
         out["evidence"] = [{**e, "label": _evidence_label(e)} for e in result.get("evidence") or []
                            if cleared_module and e.get("kind") in ("ich_probability", "nodule")]
         out["notes"] = [NOTE_TEXT.get(n, n) for n in result.get("notes") or []]
+    return out
+
+
+# Lines earlier engine versions wrote into the AI draft: model, gate and engine provenance, not clinical text.
+_DRAFT_INTERNAL = re.compile(r"^(CAREPLIX RADAI · AI-ASSISTED DRAFT.*|TB model: .*|Engine \d[\d.]* · mode .*|AI draft by .*|"
+                             r"Engine flagged \d+ statement.*|ENGINE CHECK: .*|  - \[.*)$")
+_DRAFT_REWORD = [("[Report model unavailable; radiologist to dictate.]", "[No AI draft for this study: dictate the findings.]"),
+                 ("IMAGE NOT SUITABLE FOR AI TRIAGE:", "Image not suitable for AI reading:"),
+                 ("EXAM: Non-contrast head ct", "EXAM: Non-contrast head CT"), ("EXAM: Chest ct", "EXAM: Chest CT")]
+
+
+def clean_draft(text: str) -> str:
+    """An unsigned AI draft as a customer reads it: clinical lines only. Signed reports are never passed here."""
+    lines = [ln for ln in (text or "").splitlines() if not _DRAFT_INTERNAL.match(ln)]
+    out = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+    for a, b in _DRAFT_REWORD:
+        out = out.replace(a, b)
     return out
 
 
