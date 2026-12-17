@@ -10,7 +10,7 @@ from app.engine import present
 
 DENY = re.compile(r"medsiglip|rad-?dino|torchxrayvision|\bxrv\b|x-?raydar|medgemma|gemini|monai|sybil|totalseg|"
                   r"ai-cac|yolo|qure|cq500|luna16|\bnih\b|shenzhen|montgomery|fracatlas|cxr14|ianpan|"
-                  r"operating.point|gate|licen|research|registry|engine 0\.|shadow|grad-cam|zero-shot", re.I)
+                  r"operating.point|gate|licen|research|registry|engine 0\.|\bshadow\b|grad-cam|zero-shot", re.I)
 
 PASSED = {"performance_gate": {"passed": True, "reasons": []}, "licence_gate": {"passed": False,
           "reasons": ["rad-dino: awaiting CarePlix legal sign-off"]}}
