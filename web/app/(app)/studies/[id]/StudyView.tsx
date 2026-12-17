@@ -32,7 +32,8 @@ import {
   Upload, X,
 } from "lucide-react";
 import { Audit } from "@/components/audit";
-import { CxrFindings, CxrSummary, ModelPanel } from "@/components/cxr";
+import { AiDetails } from "@/components/ai-details";
+import { CxrFindings, CxrSummary } from "@/components/cxr";
 import { ImportDialog } from "@/components/import-dialog";
 import { ModuleSummary } from "@/components/module";
 import { printReport, ReportEditor } from "@/components/report";
@@ -42,12 +43,12 @@ import {
 import { Priority } from "@/components/ui";
 import { DEFAULT_VIEW, resetView, sliceOf, useStack, Viewer, ViewerToolbar, ZOOM, type View } from "@/components/viewer";
 import { api, type Study } from "@/lib/api";
-import { useMe } from "@/lib/me";
+import { useAudience, useMe } from "@/lib/me";
 import { critical, exam, needsSeries, readingOrder } from "@/lib/studies";
 
-type TabKey = "summary" | "findings" | "models" | "report" | "activity";
+type TabKey = "summary" | "findings" | "details" | "report" | "activity";
 const TAB_LABEL: Record<TabKey, string> = {
-  summary: "Summary", findings: "Findings", models: "Models", report: "Report", activity: "Activity",
+  summary: "Summary", findings: "Findings", details: "AI details", report: "Report", activity: "Activity",
 };
 
 const styles: Record<string, CSSProperties> = {
@@ -128,27 +129,31 @@ function Insight({ study, tab, setTab, load, setStudy, next, onImport, onRerun }
   const a = study.analysis;
   const running = !a || a.status === "queued" || a.status === "running";
   const isCxr = !study.module || study.module === "chest_xray";
-  const tabs: TabKey[] = isCxr ? ["summary", "findings", "models", "report", "activity"] : ["summary", "report", "activity"];
+  const internal = useAudience()?.audience === "internal";  // AI details is model information: CarePlix team only
+  const tabs: TabKey[] = [
+    "summary", ...(isCxr ? ["findings" as const] : []), ...(internal ? ["details" as const] : []), "report", "activity",
+  ];
   const current = tabs.includes(tab) ? tab : "summary";
 
   let body: React.ReactNode;
   if (current === "activity") body = <Audit study={study} />;
+  else if (current === "details") body = <AiDetails study={study} reload={load} />;
   else if (running) {
     body = (
       <VStack gap={3} hAlign="center" style={styles.waiting}>
         <Spinner size="lg" />
-        <Text type="label">AI engines are reading this study</Text>
-        <Text type="supporting" color="secondary">The CarePlix Engine routes it through its validated models. Results appear here on their own.</Text>
+        <Text type="label">The AI is reading this study</Text>
+        <Text type="supporting" color="secondary">Results appear here when ready.</Text>
       </VStack>
     );
   } else if (a!.status === "failed") {
     body = (
-      <Banner status="error" title="Analysis failed" description={a!.error || "The engine stopped before it finished."}
+      <Banner status="error" title="The AI could not finish this study"
+        description="Re-run it, or read the study manually."
         endContent={<Button size="sm" label="Re-run AI" onClick={onRerun} />} />
     );
   } else if (current === "summary") body = isCxr ? <CxrSummary study={study} /> : <ModuleSummary study={study} />;
   else if (current === "findings") body = <CxrFindings study={study} />;
-  else if (current === "models") body = <ModelPanel study={study} reload={load} />;
   else body = <ReportEditor study={study} onSaved={(s) => setStudy({ ...study, ...s })} next={next} />;
 
   return (
@@ -291,7 +296,8 @@ function StudyPage({ id }: { id: string }) {
                 href={order.next ? `/studies/${order.next.id}` : undefined} isDisabled={!order.next} />
             </HStack>
             {study && (
-              <Button label="Open in OHIF" variant="secondary" icon={<ExternalLink size={16} aria-hidden />} href={study.ohif_url} target="_blank" />
+              <Button label="Open full viewer" variant="secondary" icon={<ExternalLink size={16} aria-hidden />} href={study.ohif_url}
+                tooltip="OHIF diagnostic viewer: all series, measurements and MPR. Back to RadAI from its header." />
             )}
             {study && (
               <DropdownMenu button={{ label: "Actions", variant: "secondary" }} items={[

@@ -59,6 +59,18 @@ def startup() -> None:
             submit(a.id)
 
 
+@app.middleware("http")
+async def audience_per_request(request, call_next):
+    """Set who is reading for this request (see engine/present.py): the web app forwards the signed-in account and
+    the reader's "Customer view" choice."""
+    token = present.set_audience(present.chosen_audience(request.headers.get("x-radai-audience", ""),
+                                                         request.headers.get("x-careplix-user", "")))
+    try:
+        return await call_next(request)
+    finally:
+        present._audience.reset(token)
+
+
 # ---------- serialization ----------
 
 def study_json(st: Study, full: bool = False, communicated_at: str | None = None) -> dict:
@@ -74,14 +86,13 @@ def study_json(st: Study, full: bool = False, communicated_at: str | None = None
         "ohif_url": orthanc().ohif_url(st.study_instance_uid),
         "status": last.status if last else "new",
         "triage": present.view(last.result) if last and last.status == "completed" else None,
-        "tb": (last.result or {}).get("tb") if last and last.status == "completed" else None,
+        "tb": present.public_tb(last.result) if last and last.status == "completed" else None,
         "report_status": st.report.status if st.report else None,
         "report_by": st.report.reviewer if st.report else "",  # the last person to save or sign it
         "communicated_at": communicated_at,  # a critical result was passed on (latest), see /communications
         "archived_at": st.archived_at.isoformat() if st.archived_at else None,
         "archive_reason": st.archive_reason or "",
-        "flagged": [f["name"] for f in ((last.result or {}).get("findings") or []) if f.get("flag")][:4]
-        if last and last.status == "completed" else [],
+        "flagged": present.flagged_names(last.result) if last and last.status == "completed" else [],
     }
     if full:
         out["analysis"] = analysis_json(last) if last else None
@@ -92,14 +103,24 @@ def study_json(st: Study, full: bool = False, communicated_at: str | None = None
 def report_json(rep: Report) -> dict:
     signed = rep.signed_at or (rep.updated_at if rep.status == "reviewed" else None)
     return {"text": rep.text, "status": rep.status, "reviewer": rep.reviewer, "updated_at": rep.updated_at.isoformat(),
-            "signed_at": signed.isoformat() if signed else None, "addenda": rep.addenda or []}
+            "signed_at": signed.isoformat() if signed else None, "addenda": rep.addenda or [],
+            "source": rep.source or ""}  # ai: started from the AI draft; template; manual
 
 
 def analysis_json(a: Analysis) -> dict:
+    shown = present.public(a.result)
     return {"id": a.id, "status": a.status, "created_at": a.created_at.isoformat(),
             "finished_at": a.finished_at.isoformat() if a.finished_at else None,
-            "error": a.error, "result": {**a.result, "triage": present.view(a.result)} if a.result else a.result,
-            "has_heatmap": bool((a.result or {}).get("heatmap_source")) and a.status == "completed"}
+            # the raw error names libraries and models: the AI details tab shows it to the CarePlix team
+            "error": a.error if present.is_internal() else ("The AI could not finish this study" if a.error else ""),
+            "result": {**shown, "triage": present.view(a.result)} if shown else shown,
+            "has_heatmap": bool((shown or {}).get("heatmap_source")) and a.status == "completed"}
+
+
+def internal_only() -> None:
+    """Model information (registry, accuracy, model panel, service status) is for the CarePlix team only."""
+    if not present.is_internal():
+        raise HTTPException(404, "Not available")
 
 
 def load_study(session: Session, study_id: str) -> Study:
@@ -117,7 +138,31 @@ def health() -> dict:
     return {"ok": True}
 
 
-@app.get("/api/status")
+@app.get("/api/audience")
+def audience_view(x_careplix_user: str = Header(default="")) -> dict:
+    """Who is reading: the web app shows model information only to the internal audience. A CarePlix account may
+    switch between the two views (the web app's "Customer view" switch); every other account reads as a customer."""
+    return {"audience": present.audience(), "can_switch": present.may_be_internal(x_careplix_user)}
+
+
+@app.get("/api/about")
+def about() -> dict:
+    """The customer's "About the AI" page: one card per product, clinical words only. A detection product is listed
+    while one of its models passes the task's performance gate."""
+    reg = engine_registry.registry()
+    cards = []
+    for pid, p in (reg.get("products") or {}).items():
+        if p.get("kind") == "detection" and not any(
+                m in reg["models"] and engine_registry.performance_gate(m, p["task"]).passed for m in p.get("models") or []):
+            continue
+        cards.append({"id": pid, **{k: p[k] for k in ("name", "kind", "exam", "intended_use", "output", "performance",
+                                                       "limitations") if k in p}})
+    return {"products": cards,
+            "use": "Decision support for qualified clinicians. The AI suggests a priority and drafts findings; the "
+                   "radiologist reads every study and signs every report. Research prototype, not a medical device."}
+
+
+@app.get("/api/status", dependencies=[Depends(internal_only)])
 def status() -> dict:
     from .engine.run import available_models
 
@@ -139,14 +184,14 @@ def status() -> dict:
             "engine": engine_registry.snapshot(), "clinical_use": False}
 
 
-@app.get("/api/registry")
+@app.get("/api/registry", dependencies=[Depends(internal_only)])
 def registry_view() -> dict:
     """Model registry with licence + performance gate status per task."""
     engine_registry.reload()
     return engine_registry.snapshot()
 
 
-@app.get("/api/accuracy")
+@app.get("/api/accuracy", dependencies=[Depends(internal_only)])
 def accuracy() -> dict:
     """Held-out accuracy of every engine (written by training/eval/evaluate.py)."""
     import json
@@ -177,6 +222,16 @@ def list_studies(archived: bool = False, session: Session = Depends(db)) -> list
             AuditEvent.kind == "critical_result_communicated", AuditEvent.study_id.in_([r.id for r in rows]))
         .group_by(AuditEvent.study_id)).all()}
     return [study_json(r, communicated_at=told.get(r.id)) for r in rows]
+
+
+@app.get("/api/studies/by-uid/{study_instance_uid}")
+def study_by_uid(study_instance_uid: str, session: Session = Depends(db)) -> dict:
+    """The RadAI study for a DICOM StudyInstanceUID (OHIF's "Back to RadAI" link carries only that)."""
+    st = session.scalar(select(Study).where(Study.study_instance_uid == study_instance_uid, Study.archived_at.is_(None))
+                        .order_by(Study.created_at.desc()))
+    if st is None:
+        raise HTTPException(404, "This study is not on the worklist")
+    return {"id": st.id}
 
 
 @app.get("/api/studies/{study_id}")
@@ -515,7 +570,7 @@ def study_slice(study_id: str, n: int, window: str = "soft", size: int = 1024, s
 @app.get("/api/analyses/{analysis_id}/heatmap")
 def heatmap(analysis_id: str, session: Session = Depends(db)) -> Response:
     a = session.get(Analysis, analysis_id)
-    if not a or not a.heatmap:
+    if not a or not a.heatmap or not (present.public(a.result) or {}).get("heatmap_source"):
         raise HTTPException(404, "No heatmap for this analysis")
     return Response(a.heatmap, media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
 
@@ -653,12 +708,17 @@ def run_analysis(analysis_id: str) -> None:
                 a.heatmap = imaging.png_bytes(images["heatmap"])
             if s.write_back_to_pacs and "overlay" in images:  # evidence map back into the PACS study
                 try:
-                    tags = o.instance_tags(st.orthanc_instance_id)
-                    sc = imaging.secondary_capture(
-                        images["overlay"], st.study_instance_uid, tags.get("PatientID", ""),
-                        tags.get("PatientName", ""), "RadAI TB evidence map (research)")
-                    o.store(sc)
-                    result["pacs_writeback"] = True
+                    from .orthanc import EVIDENCE_SERIES
+
+                    if o.ai_series(st.orthanc_study_id):  # one evidence map per study: a re-run adds no copies
+                        result["pacs_writeback"] = "already stored"
+                    else:
+                        tags = o.instance_tags(st.orthanc_instance_id)
+                        sc = imaging.secondary_capture(
+                            images["overlay"], st.study_instance_uid, tags.get("PatientID", ""),
+                            tags.get("PatientName", ""), EVIDENCE_SERIES)
+                        result["pacs_series"] = o.store(sc).get("ParentSeries")
+                        result["pacs_writeback"] = True
                 except Exception as e:  # noqa: BLE001
                     result["pacs_writeback"] = f"failed: {type(e).__name__}"
             a.result = result
@@ -672,9 +732,9 @@ def run_analysis(analysis_id: str) -> None:
             if result.get("report"):
                 rep = session.get(Report, st.id)
                 if rep is None:
-                    session.add(Report(study_id=st.id, text=result["report"], status="draft"))
+                    session.add(Report(study_id=st.id, text=result["report"], status="draft", source="ai"))
                 elif rep.status == "draft":
-                    rep.text = result["report"]
+                    rep.text, rep.source = result["report"], "ai"
         except Exception as e:  # noqa: BLE001
             a.status = "failed"
             a.error = f"{type(e).__name__}: {str(e)[:300]}"
@@ -698,6 +758,7 @@ class ReportIn(BaseModel):
     text: str
     status: str = "draft"
     reviewer: str = ""
+    source: str = ""  # ai | template | manual: what the text started from (the print footer says AI only for ai)
 
 
 @app.put("/api/studies/{study_id}/report")
@@ -714,6 +775,8 @@ def save_report(study_id: str, body: ReportIn, session: Session = Depends(db), u
     import hashlib
 
     rep.text, rep.status, rep.reviewer = body.text[:20000], body.status, reviewer
+    if body.source in ("ai", "template", "manual"):
+        rep.source = body.source
     if body.status == "reviewed":
         rep.signed_at = now()
     session.add(rep)
@@ -884,7 +947,15 @@ def restore_study(study_id: str, session: Session = Depends(db), user: str = Dep
 def study_audit(study_id: str, session: Session = Depends(db)) -> list[dict]:
     load_study(session, study_id)
     rows = session.scalars(select(AuditEvent).where(AuditEvent.study_id == study_id).order_by(AuditEvent.at)).all()
-    return [{"at": r.at.isoformat(), "actor": r.actor, "kind": r.kind, "payload": r.payload} for r in rows]
+    internal = present.is_internal()
+    return [{"at": r.at.isoformat(), "kind": r.kind,
+             "actor": r.actor if internal or r.actor != "engine" else "CarePlix AI",
+             # every entry is shown; for a customer, only model names and traces are left out of its details
+             "payload": r.payload if internal else {k: v for k, v in (r.payload or {}).items() if k not in MODEL_KEYS}}
+            for r in rows]
+
+
+MODEL_KEYS = {"audit", "tb", "triage", "flagged", "error", "model", "reader"}
 
 
 # ---------- Screen (Phase 2, off by default): symptoms, risk groups and coughs, on a phone ----------
@@ -1125,7 +1196,8 @@ def screening_followups(session: Session, sc: Screening) -> None:
 def followup_json(f: FollowUp) -> dict:
     return {"id": f.id, "kind": f.kind, "title": f.title, "reason": f.reason, "urgency": f.urgency,
             "status": f.status, "owner": f.owner, "result": f.result, "study_id": f.study_id,
-            "screening_id": f.screening_id, "source": f.source, "created_at": f.created_at.isoformat(),
+            "screening_id": f.screening_id, "created_at": f.created_at.isoformat(),
+            "source": f.source if present.is_internal() else {k: v for k, v in (f.source or {}).items() if k != "model"},
             "due_at": f.due_at.isoformat() if f.due_at else None,
             "overdue": bool(f.due_at and f.status in ("suggested", "open") and f.due_at < now())}
 
@@ -1222,7 +1294,7 @@ def _measured(key: str | None) -> dict | None:
             "threshold": t.get("threshold"), "coverage": e.get("coverage")}
 
 
-@app.get("/api/panel")
+@app.get("/api/panel", dependencies=[Depends(internal_only)])
 def panel_readers() -> dict:
     """Readers that can be asked on demand, plus the measured accuracy of every engine on the held-out set."""
     readers = [{"id": r, "name": READER_INFO.get(r, (r, None))[0], "measured": _measured(READER_INFO.get(r, (r, None))[1])}
@@ -1232,7 +1304,7 @@ def panel_readers() -> dict:
     return {"readers": readers, "measured": fixed}
 
 
-@app.post("/api/studies/{study_id}/panel/{reader}", status_code=202)
+@app.post("/api/studies/{study_id}/panel/{reader}", status_code=202, dependencies=[Depends(internal_only)])
 def run_panel_reader(study_id: str, reader: str, session: Session = Depends(db)) -> dict:
     allowed = [x.strip() for x in s.medgemma_readers.split(",") if x.strip()]
     if reader not in allowed or "medgemma" not in s.enabled:

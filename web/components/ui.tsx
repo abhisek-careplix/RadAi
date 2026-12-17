@@ -2,13 +2,37 @@
 
 // Small shared pieces built from Astryx: the priority token, a titled section, a score bar and an engine state.
 import type { ReactNode } from "react";
+import { Button } from "@astryxdesign/core/Button";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { Token } from "@astryxdesign/core/Token";
+import { useAudience } from "@/lib/me";
 
 type Dot = "success" | "warning" | "error" | "accent" | "neutral";
+
+/** A page that is model information (Accuracy, Model registry): the CarePlix team sees it; a customer is pointed to
+ * "About the AI" instead. Nothing renders until the audience is known. */
+export function TeamOnlyPage({ children }: { children: ReactNode }) {
+  const view = useAudience();
+  if (!view) return null;
+  if (view.audience === "internal") return <>{children}</>;
+  return (
+    <VStack gap={4} style={{ padding: "var(--spacing-10) var(--spacing-6)" }}>
+      <Heading level={2}>This page is for the CarePlix team</Heading>
+      <Text type="body" color="secondary">What each part of the AI does, and how well it performed, is on About the AI.</Text>
+      <HStack><Button label="About the AI" variant="primary" href="/about" /></HStack>
+    </VStack>
+  );
+}
+
+/** Model information (model names, versions, gates, operating points, research outputs) for the CarePlix team only.
+ * Renders nothing for a customer, and nothing until the audience is known. */
+export function InternalOnly({ children }: { children: ReactNode }) {
+  const view = useAudience();
+  return view?.audience === "internal" ? <>{children}</> : null;
+}
 
 /** Suggested priority as a dot and a word: colour is never the only signal. */
 export function Priority({ triage, status }: { triage?: { priority: string } | null; status: string }) {
@@ -53,7 +77,7 @@ export function Bar({ name, value, note, strong, threshold }: {
         <Text type="label" color={strong ? "primary" : "secondary"}>{v.toFixed(2)}</Text>
       </HStack>
       <ProgressBar label={name} isLabelHidden value={v * 100} max={100} variant={strong ? "error" : "neutral"}
-        marks={threshold != null ? [{ value: threshold * 100, label: `threshold ${threshold.toFixed(2)}` }] : undefined} />
+        marks={threshold != null ? [{ value: threshold * 100, label: `alert level ${threshold.toFixed(2)}` }] : undefined} />
       {note && <Text type="supporting" color="secondary">{note}</Text>}
     </VStack>
   );

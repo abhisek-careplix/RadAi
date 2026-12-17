@@ -67,6 +67,14 @@ class Settings(BaseSettings):
     # CarePlix Engine. clinical: only models that pass licence + performance gates drive triage and reports.
     # research (sandbox default): best available model is used, and anything not gate-passing is labelled.
     engine_mode: str = "research"
+    # Who reads this deployment. internal: the CarePlix team sees every model, gate, operating point and research
+    # output (in the AI details tab and the AI models pages). customer: clinical wording only, from models that passed
+    # the performance gate; research outputs never set priority or feed the draft, and no model, dataset or vendor
+    # is named. Anything else is treated as customer (fail closed).
+    audience: str = "internal"
+    # Accounts at these domains may switch between the two views (the web app's "Customer view" switch); every
+    # other signed-in account always reads as a customer.
+    internal_domains: str = "careplix.com"
 
     # Behaviour
     auto_analyze: bool = True  # analyze studies that arrive in Orthanc from a modality/PACS

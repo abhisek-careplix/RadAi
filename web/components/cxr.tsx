@@ -1,12 +1,12 @@
 "use client";
 
-// Chest X-ray panels for the study page: the summary (priority, quality, tuberculosis, independent reader), the findings
-// and the panel of pre-trained readers, each beside how it scored on our held-out test set.
+// Chest X-ray panels for the study page: the summary (priority, image quality, TB screening) and the findings, in
+// clinical words for every reader; and the panel of pre-trained readers, which the AI details tab shows the CarePlix
+// team (model information) beside how each scored on our held-out test set.
 import { useEffect, useState } from "react";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -15,10 +15,12 @@ import { Heading, Text } from "@astryxdesign/core/Text";
 import { Token } from "@astryxdesign/core/Token";
 import { PriorityCallout } from "@/components/module";
 import { CriticalResult, Priors, StudyFollowUps, Verdict } from "@/components/review";
-import { Bar, GateToken, Section } from "@/components/ui";
+import { Bar, GateToken, InternalOnly, Section } from "@/components/ui";
 import { findingName } from "@/lib/studies";
 import { api, type Measured, type ModuleFinding, type Study } from "@/lib/api";
 import { SCREENING } from "@/lib/features";
+
+const QUALITY: Record<string, string> = { ok: "Adequate", limited: "Limited", reject: "Not suitable", unchecked: "Not checked" };
 
 const CALL: Record<string, { color: "red" | "orange" | "green" | "gray"; bar: "error" | "warning" | "success" | "neutral" }> = {
   positive: { color: "red", bar: "error" }, indeterminate: { color: "orange", bar: "warning" },
@@ -28,7 +30,6 @@ const CALL: Record<string, { color: "red" | "orange" | "green" | "gray"; bar: "e
 export function CxrSummary({ study }: { study: Study }) {
   const r = study.analysis!.result!;
   const tb = r.tb;
-  const so = r.second_opinion;
   const sc = study.screening;
   return (
     <VStack gap={6}>
@@ -47,66 +48,41 @@ export function CxrSummary({ study }: { study: Study }) {
         </Section>
       )}
 
-      <Section title="Suggested priority" aside={`Engine ${r.engine_version} · ${r.mode} mode`}>
-        <PriorityCallout r={r} empty="No validated signal raised the priority." />
+      <Section title="Suggested priority"
+        aside={<InternalOnly><Text type="supporting" color="secondary">Engine {r.engine_version} · {r.mode} mode</Text></InternalOnly>}>
+        <PriorityCallout r={r} empty="Nothing the AI checks raised the priority." />
       </Section>
 
-      <Section title="Image quality" aside={r.quality.status}>
+      <Section title="Image quality" aside={QUALITY[r.quality.status] || r.quality.status}>
         <Text type="body" color="secondary">
-          {r.quality.status === "unchecked" ? r.quality.reason : `${r.quality.projection} view, quality ${r.quality.image_quality}. ${r.quality.reason}`}
+          {r.quality.status === "unchecked" ? "Not checked by the AI: confirm the view and image quality."
+            : [`${r.quality.projection} view, ${r.quality.image_quality} quality.`, r.quality.reason].filter(Boolean).join(" ")}
         </Text>
       </Section>
 
-      <Section title="Tuberculosis" aside={tb?.name}>
+      <Section title="TB screening" aside={<InternalOnly><Text type="supporting" color="secondary">{tb?.name}</Text></InternalOnly>}>
         {tb ? (
           <Card padding={4}>
             <VStack gap={3}>
               <HStack gap={2} vAlign="center">
                 <StackItem size="fill"><Token color={CALL[tb.call].color} label={tb.call.charAt(0).toUpperCase() + tb.call.slice(1)} /></StackItem>
-                <GateToken validated={tb.validated} />
+                <InternalOnly><GateToken validated={tb.validated} /></InternalOnly>
               </HStack>
               <HStack gap={2} vAlign="end" wrap="wrap">
                 <Text type="display-3">{tb.score.toFixed(2)}</Text>
-                <Text type="supporting" color="secondary">
-                  threshold {tb.threshold.toFixed(2)}{tb.band ? ` ± ${tb.band}` : ""} ({tb.operating_point?.replace("_", " ")})
-                </Text>
+                <Text type="supporting" color="secondary">alert level {tb.threshold.toFixed(2)}</Text>
               </HStack>
               <ProgressBar label="TB score" isLabelHidden value={tb.score * 100} max={100} variant={CALL[tb.call].bar}
-                marks={[{ value: tb.threshold * 100, label: `threshold ${tb.threshold.toFixed(2)}` }]} />
+                marks={[{ value: tb.threshold * 100, label: `alert level ${tb.threshold.toFixed(2)}` }]} />
               <Text type="supporting" color="secondary">
-                Held-out test AUC {String(tb.metrics.test_auc ?? "–")} · external-site AUC {String(tb.metrics.external_auc ?? "–")}.
-                A positive call means refer for confirmatory testing, never a diagnosis.
+                {tb.call === "indeterminate" ? "The score is close to the alert level: read this film carefully. " : ""}
+                A positive result means refer for a confirmatory test; it is never a diagnosis.
               </Text>
-              {tb.gates && !tb.validated && (
-                <Collapsible defaultIsOpen={false} trigger={<Text type="label">Why it is not cleared for clinical use</Text>}>
-                  <List density="compact">
-                    {[...tb.gates.licence_gate.reasons, ...tb.gates.performance_gate.reasons].map((x) => <ListItem key={x} label={<Text type="supporting">{x}</Text>} />)}
-                  </List>
-                </Collapsible>
-              )}
               <Verdict item="Tuberculosis" what="the TB call" />
             </VStack>
           </Card>
-        ) : <Text type="body" color="secondary">No TB model is available for this study.</Text>}
+        ) : <Text type="body" color="secondary">No TB result from the AI for this study: read it manually.</Text>}
       </Section>
-
-      {(r.disagreements.length > 0 || so) && (
-        <Section title="Independent reader">
-          {so && (
-            <Text type="body" color="secondary">
-              {so.model}: TB likelihood {so.tb_likelihood}/100{so.observed_findings.length ? ` · sees ${so.observed_findings.join(", ")}` : " · no abnormality seen"}.
-            </Text>
-          )}
-          {r.disagreements.length > 0 && (
-            <List density="compact" hasDividers>
-              {r.disagreements.map((d, i) => (
-                <ListItem key={i} label={<Text type="body">{d.detail}</Text>}
-                  endContent={d.escalates ? <Token size="sm" color="red" label="Escalated" /> : <Token size="sm" color="gray" label="Noted" />} />
-              ))}
-            </List>
-          )}
-        </Section>
-      )}
 
       {r.report_parts?.patient_summary && (
         <Section title="For the patient" aside="draft">
@@ -122,57 +98,39 @@ export function CxrSummary({ study }: { study: Study }) {
 
 export function CxrFindings({ study }: { study: Study }) {
   const r = study.analysis!.result!;
-  const zs = r.observations.filter((o) => o.model === "medsiglip");
-  const xr = r.observations.filter((o) => o.model === "torchxrayvision");
   const other = typeof r.verified?.other_findings === "string"
     ? r.verified.other_findings
-    : (r.verified?.other_findings as { name: string }[] | undefined)?.map((f) => f.name).join(", ");
+    : (r.verified?.other_findings as { name: string }[] | undefined)?.map((f) => findingName(f.name)).join(", ");
   return (
     <VStack gap={6}>
-      <Section title="Verified findings" aside="what reports may say">
+      <Section title="What the report may say" aside="the AI's flags, for the draft">
         <MetadataList columns="single" label={{ position: "start", width: 120 }}>
-          <MetadataListItem label="Tuberculosis"><Text type="body">{r.verified?.tb_screening?.result || "–"}</Text></MetadataListItem>
+          <MetadataListItem label="TB screening"><Text type="body">{r.verified?.tb_screening?.result || "–"}</Text></MetadataListItem>
           {r.verified?.tb_screening?.evidence_location?.length ? (
             <MetadataListItem label="Evidence in"><Text type="body">{r.verified.tb_screening.evidence_location.join(", ")}</Text></MetadataListItem>
           ) : null}
-          <MetadataListItem label="Other findings"><Text type="body">{other || "None"}</Text></MetadataListItem>
+          <MetadataListItem label="Other findings"><Text type="body">{other || "None flagged"}</Text></MetadataListItem>
         </MetadataList>
       </Section>
-      {(r.findings?.length || 0) > 0 && <XraydarFindings findings={r.findings!} urgency={r.xraydar_urgency} />}
-      {r.tb_shadow?.length > 0 && (
-        <Section title="Shadow TB models" aside="logged for evaluation">
-          <List density="compact" hasDividers>
-            {r.tb_shadow.map((t) => (
-              <ListItem key={t.model} label={t.name}
-                endContent={<Text type="supporting" color="secondary">{t.score.toFixed(2)} / {t.threshold.toFixed(2)} · {t.flag ? "positive" : "negative"}</Text>} />
-            ))}
-          </List>
-        </Section>
-      )}
-      <Section title="Unvalidated observations" aside="not used for priority or reports">
-        {zs.length === 0 && xr.length === 0 && <Text type="body" color="secondary">None.</Text>}
-        <VStack gap={3}>
-          {zs.map((f) => <Bar key={"z" + f.name} name={`${f.name} · MedSigLIP zero-shot`} value={f.score} />)}
-          {xr.slice(0, 8).map((f) => <Bar key={"x" + f.name} name={`${f.name} · TorchXRayVision`} value={f.score} threshold={0.5} />)}
-        </VStack>
-        <Text type="supporting" color="secondary">These come from models without a validated test set for the finding, and are shown for research only.</Text>
-      </Section>
+      {(r.findings?.length || 0) > 0 && <OtherFindings findings={r.findings!} urgency={r.xraydar_urgency} />}
     </VStack>
   );
 }
 
-function XraydarFindings({ findings, urgency }: { findings: ModuleFinding[]; urgency?: string }) {
+function OtherFindings({ findings, urgency }: { findings: ModuleFinding[]; urgency?: string }) {
   const [all, setAll] = useState(false);
   const flagged = findings.filter((f) => f.flag);
   const shown = all ? findings : flagged.length ? flagged : findings.slice(0, 5);
   const urgent = urgency === "critical" ? "red" : urgency === "urgent" ? "orange" : "gray";
   return (
-    <Section title="Findings · X-Raydar" aside={`${flagged.length} of ${findings.length} over threshold`}>
-      <HStack gap={2} vAlign="center" wrap="wrap">
-        {urgency && <Token size="sm" color={urgent} label={`Overall urgency: ${urgency}`} />}
-        <GateToken validated={findings[0]?.validated} />
-      </HStack>
-      {flagged.length === 0 && !all && <Text type="body" color="secondary">No finding is over its threshold. Highest scores:</Text>}
+    <Section title="Other findings" aside={`${flagged.length} of ${findings.length} flagged`}>
+      <InternalOnly>
+        <HStack gap={2} vAlign="center" wrap="wrap">
+          {urgency && <Token size="sm" color={urgent} label={`Overall urgency: ${urgency}`} />}
+          <GateToken validated={findings[0]?.validated} />
+        </HStack>
+      </InternalOnly>
+      {flagged.length === 0 && !all && <Text type="body" color="secondary">Nothing flagged. Highest scores:</Text>}
       <VStack gap={3}>
         {shown.map((f) => (
           <VStack gap={1} key={f.name}>
@@ -182,12 +140,9 @@ function XraydarFindings({ findings, urgency }: { findings: ModuleFinding[]; urg
           </VStack>
         ))}
       </VStack>
-      <HStack><Button size="sm" variant="ghost" label={all ? "Show fewer" : `Show all ${findings.length}`} onClick={() => setAll(!all)} /></HStack>
-      {!findings[0]?.validated && (
-        <Text type="supporting" color="secondary">
-          X-Raydar has not passed the CarePlix findings gate, so its findings can only raise the priority. Academic, non-commercial licence.
-        </Text>
-      )}
+      {findings.length > shown.length || all ? (
+        <HStack><Button size="sm" variant="ghost" label={all ? "Show fewer" : `Show all ${findings.length}`} onClick={() => setAll(!all)} /></HStack>
+      ) : null}
     </Section>
   );
 }
@@ -222,8 +177,8 @@ export function ModelPanel({ study, reload }: { study: Study; reload: () => void
   const [err, setErr] = useState("");
   useEffect(() => { api.panel().then(setInfo).catch((e) => setErr(e.message)); }, []);
   const tbKey = (m?: string) => (m ? m.replace("tb-head-", "tb_head_") : "");
-  const zs = r.observations.find((o) => o.model === "medsiglip" && o.name.startsWith("Upper-lobe"));
-  const lung = r.observations.filter((o) => o.model === "torchxrayvision").reduce((a, o) => Math.max(a, o.score), 0);
+  const zs = (r.observations || []).find((o) => o.model === "medsiglip" && o.name.startsWith("Upper-lobe"));
+  const lung = (r.observations || []).filter((o) => o.model === "torchxrayvision").reduce((a, o) => Math.max(a, o.score), 0);
   async function run(reader: string) {
     setErr("");
     try { await api.runPanel(study.id, reader); reload(); } catch (e) { setErr((e as Error).message); }

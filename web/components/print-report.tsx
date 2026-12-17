@@ -53,7 +53,6 @@ export function PrintReport() {
   const rep = study.report;
   const signed = rep?.status === "reviewed";
   const c = study.context || {};
-  const r = study.analysis?.result;
   const comms = study.communications || [];
 
   return (
@@ -117,9 +116,9 @@ export function PrintReport() {
             </VStack>
           )}
           <Text type="supporting" color="secondary">
-            AI-assisted: the CarePlix Engine{r ? ` ${r.engine_version} (${r.mode} mode)` : ""} suggested a priority and drafted
-            findings from verified model outputs. The signing clinician read the images and is responsible for this report.
-            Research prototype, not a medical device.
+            {rep?.source === "ai" ? "Drafted with AI assistance from the AI's flagged findings; read, edited and signed by the clinician. " : ""}
+            The signing clinician read the images and is responsible for this report. Decision support only; research
+            prototype, not a medical device.
           </Text>
         </VStack>
       </Card>

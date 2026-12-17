@@ -40,7 +40,7 @@ export type Lane = {
 export const LANES: Lane[] = [
   {
     status: "suggested", title: "To accept", dot: "neutral", icon: Inbox,
-    tip: "Suggested by a published rule. Nothing happens until a named person accepts it.",
+    tip: "Suggested from a guideline. Nothing happens until a named person accepts it.",
     emptyTitle: "Nothing to accept", emptyHint: "New follow-ups suggested by the rules appear here.",
   },
   {
@@ -77,7 +77,7 @@ const OWNER_LABEL: Record<Status, string> = {
   suggested: "Last moved by", open: "Accepted by", done: "Completed by", dismissed: "Dismissed by",
 };
 
-/** A radiologist's own recommendation, rather than one suggested by a published rule. */
+/** A radiologist's own recommendation, rather than one suggested from a guideline. */
 const isRecommendation = (f: FollowUp) => f.kind === "radiologist" || f.source?.rule === "radiologist recommendation";
 /** Who recommended it: kept on the source, since the owner changes as people move the card. */
 const recommender = (f: FollowUp) => String(f.source?.by || f.owner || "a radiologist");

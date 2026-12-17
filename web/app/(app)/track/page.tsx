@@ -139,7 +139,7 @@ export default function Track() {
             <VStack gap={0} height={isWide ? "100%" : undefined} minHeight={0}>
               <VStack gap={3} padding={4} paddingBlockEnd={0}>
                 <Text type="body" color="secondary">
-                  The next action each result calls for, from published rules. Nothing happens until a named person
+                  The next action each result calls for, from published guidelines. Nothing happens until a named person
                   accepts it.
                 </Text>
                 <HStack gap={5} vAlign="center" wrap="wrap">

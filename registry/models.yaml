@@ -446,6 +446,81 @@ models:
               url: https://github.com/bowang-lab/MedRAX,
               note: "bundled tools (MAIRA-2, CheXagent, LLaVA-Med, RoentGen) are non-commercial; borrow the architecture, not the tool stack"}
 
+# What a customer sees about the AI (the "About the AI" page): one card per product, in clinical words, with no
+# model, dataset or vendor names. A detection product is listed only while one of its models passes the task's
+# performance gate; support functions are always listed. Figures are the held-out results in
+# training/eval/accuracy.json, said plainly; update both together.
+products:
+  tb-screening:
+    name: CarePlix TB screening
+    kind: detection
+    task: tb_screen
+    models: [tb-head-raddino, tb-head-medsiglip, tb-head-xrv]
+    exam: Chest X-ray (frontal, adult)
+    intended_use: >-
+      Flags frontal chest X-rays with features that can be seen in pulmonary tuberculosis, so they are read first
+      and referred for a confirmatory test. It never diagnoses TB.
+    output: TB screening positive, indeterminate or negative, a score against the alert level, and an evidence map.
+    performance:
+      - "On 160 chest X-rays it had never seen (79 with TB): area under the ROC curve 0.98; at the alert level it
+        found 92% of TB cases and correctly passed 88% of normal films."
+      - "At a hospital it had never seen (138 X-rays): area under the ROC curve 0.96."
+    limitations:
+      - Frontal views only; lateral views and children are not assessed.
+      - A positive result needs microbiological confirmation (for example a rapid molecular test).
+      - Other lung findings are not assessed by this product.
+  head-ct-bleed:
+    name: CarePlix head CT bleed
+    kind: detection
+    task: ich_detect
+    models: [ich-ianpan]
+    exam: Non-contrast head CT
+    intended_use: >-
+      Flags non-contrast head CTs with a likely intracranial haemorrhage so they go to the top of the worklist,
+      names the likely bleed type, and points to the slices with the strongest signal.
+    output: Haemorrhage flagged or not, the likely type (subdural, epidural, subarachnoid, intraparenchymal or
+      intraventricular), and the slices to look at.
+    performance:
+      - "On 488 head CTs it had never seen (205 with a bleed): area under the ROC curve 0.98 for any bleed; at the
+        alert level it found 98% of bleeds and correctly passed 82% of scans without one."
+    limitations:
+      - Tuned to catch bleeds, so some scans without a bleed are flagged; the radiologist decides.
+      - Bleed types are named only when the AI is confident; fractures, infarcts and masses are not assessed.
+  lung-nodules:
+    name: CarePlix lung nodules
+    kind: detection
+    task: nodule_detect
+    models: [monai-lung-nodule]
+    exam: Chest CT
+    intended_use: >-
+      Finds lung nodules on chest CT, with size, lobe and the slice to look at, and boxes each one on the image.
+    output: Each nodule's diameter, size band, lobe and slice. A study is read first when a nodule is 8 mm or more.
+    performance:
+      - "On 89 chest CTs it had never seen (112 nodules): it found 93% of nodules with about one false mark per
+        scan."
+    limitations:
+      - Sizes are estimates; the size band is not a Lung-RADS assessment.
+      - Thick slices (over 2.5 mm) can hide small nodules.
+  report-assistant:
+    name: CarePlix report assistant
+    kind: support
+    exam: All exams
+    intended_use: >-
+      Drafts the findings and impression from the AI's flagged findings only, for the radiologist to edit and sign.
+    output: An editable draft. Sentences that no AI finding supports are highlighted before signing.
+    limitations:
+      - It only restates what the AI flagged; it does not read the image for anything else.
+      - Nothing is final until a radiologist signs it.
+  image-quality:
+    name: Image quality check
+    kind: support
+    exam: Chest X-ray
+    intended_use: >-
+      Checks that an upload is a usable frontal chest X-ray before the AI reads it, and says why when it is not.
+    output: The view, the image quality, and a reason when the image is not suitable.
+    limitations:
+      - "Advisory only: the radiologist confirms the view and quality."
+
 datasets:
   fracatlas:
     name: FracAtlas (Abedeen et al., Sci Data 2023), 4,083 musculoskeletal radiographs, 717 with fractures

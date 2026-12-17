@@ -200,8 +200,8 @@ export function Viewer({ study, view, setView, height, stack }: {
       {failed ? (
         <Card padding={6} maxWidth={420}>
           <EmptyState isCompact icon={<ImageOff aria-hidden />} title="No preview for this file"
-            description={`${failed} The study is stored; open it in OHIF, or import the file again as a full series or a standard DICOM.`}
-            actions={<Button label="Open in OHIF" variant="primary" href={study.ohif_url} target="_blank" />} />
+            description={`${failed} The study is stored: open it in the full viewer, or import the file again as a full series or a standard DICOM.`}
+            actions={<Button label="Open full viewer" variant="primary" href={study.ohif_url} />} />
         </Card>
       ) : (
         <figure style={{
@@ -327,7 +327,7 @@ export function ViewerToolbar({ study, view, setView, stack }: {
       </HStack>
       {r?.heatmap_source && view.heat && a?.has_heatmap && (
         <Text type="supporting" color="secondary">
-          Evidence map: {r.heatmap_source}. It shows where the model found its evidence, not a confirmed lesion outline.
+          Evidence map: where the AI found its evidence. It is not a lesion outline.
         </Text>
       )}
     </VStack>

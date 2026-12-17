@@ -28,6 +28,7 @@ import { Timestamp } from "@astryxdesign/core/Timestamp";
 import { ReaderAgreement } from "@/components/accuracy-agreement";
 import { ModuleBenchmarks, MODULE_ORDER, datasetLine, type Bench } from "@/components/accuracy-modules";
 import { ROC_COLORS, RocChart, Swatch, type Curve } from "@/components/accuracy-roc";
+import { TeamOnlyPage } from "@/components/ui";
 import { type Json, api, pct } from "@/lib/api";
 
 type Point = {
@@ -234,7 +235,7 @@ function HeadCard({ e }: { e: Json }) {
         <Text type="supporting" color="secondary">
           High-sensitivity point {e.high_sensitivity_prespecified ? "pre-specified" : "chosen after this head's standard-point results were seen (post-hoc)"}.
           {e.calibration ? ` Brier ${e.calibration.brier.toFixed(3)}, ECE ${e.calibration.ece.toFixed(3)}.` : ""}
-          {weak ? " Fails the external-site check: likely learned scanner or site shortcuts." : ""}
+          {weak ? " Fails the external-site check: it may rely on scanner or site differences." : ""}
         </Text>
       </VStack>
     </Card>
@@ -254,7 +255,14 @@ function Loading() {
   );
 }
 
+/** Engine labels as written in accuracy.json, with a known mislabel corrected (MedGemma 1.5 is not MedGemma 2). */
+const plainLabel = (label: string) => label.replace("MedGemma 2 (1.5-4b-q4)", "MedGemma 1.5 4B (q4)");
+
 export default function Accuracy() {
+  return <TeamOnlyPage><AccuracyPage /></TeamOnlyPage>;
+}
+
+function AccuracyPage() {
   const [d, setD] = useState<Json | null>(null);
   const [err, setErr] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
@@ -270,7 +278,7 @@ export default function Accuracy() {
     const rule = (d.engines?.pipeline_rule as Eng | undefined) ?? undefined;
     const color = new Map(engines.filter(([, e]) => e.roc?.length).map(([k], i) => [k, ROC_COLORS[i % ROC_COLORS.length]]));
     const rows: EngineRow[] = engines.map(([k, e]) => ({
-      id: k, label: e.label, color: color.get(k), n: e.n, isRule: false,
+      id: k, label: plainLabel(e.label), color: color.get(k), n: e.n, isRule: false,
       detail: `n=${e.n} · threshold ${e.at_threshold?.threshold.toFixed(2) ?? "–"}`,
       auc: e.auc, aucCi: e.auc_ci, at: e.at_threshold, spec90: e.spec_at_90_sens,
     }));
@@ -278,7 +286,7 @@ export default function Accuracy() {
       ? { id: "pipeline_rule", label: rule.label, n: rule.n, isRule: true, detail: `n=${rule.n} · binary rule`, at: rule.at_threshold }
       : null;
     const curves: Curve[] = engines.filter(([, e]) => e.roc?.length).map(([k, e]) => ({
-      key: k, label: e.label, color: color.get(k)!, roc: e.roc!,
+      key: k, label: plainLabel(e.label), color: color.get(k)!, roc: e.roc!,
       point: e.at_threshold ? [1 - e.at_threshold.specificity, e.at_threshold.sensitivity] : undefined,
     }));
     const heads = engines.filter(([k]) => k.startsWith("tb_head_")).map(([, e]) => e as Json);
@@ -386,7 +394,7 @@ export default function Accuracy() {
                   <VStack gap={4}>
                     <SectionHeading
                       title="Modules beyond TB, against Qure.ai where published"
-                      hint="Each module scored on a public benchmark the models were not trained on. Qure.ai figures are as they published them; where Qure published none, we say so. Research testing only."
+                      hint="Each module scored on a public benchmark held out from its training; each card's caveats say how far that holds. Qure.ai figures are as they published them; where Qure published none, we say so. Research testing only."
                     />
                     <ModuleBenchmarks benchmarks={d.benchmarks} />
                   </VStack>

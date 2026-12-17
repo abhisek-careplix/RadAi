@@ -173,18 +173,18 @@ def draft(module: str, verified: dict, image=None) -> dict:
     return medgemma.draft_module(MODULE_LABEL[module], verified, None)
 
 
+def exam_title(module: str) -> str:
+    label = MODULE_LABEL[module]
+    return label[:1].upper() + label[1:]  # "Non-contrast head CT" (str.capitalize would lower-case "CT")
+
+
 def compose(module: str, parts: dict | None, flags: list[dict], validated_any: bool) -> str:
+    """Clinical text only: this becomes the signed report. The editor shows it is an AI draft and highlights
+    unsupported sentences (`flags`); which model drafted it, and its gates, are in the analysis (AI details)."""
     if not parts:
         return ""
-    gate = ("Findings come from models that passed CarePlix performance gates." if validated_any else
-            "Research mode: findings come from models that have not passed every CarePlix gate.")
-    lines = [f"EXAM: {MODULE_LABEL[module].capitalize()}", "", "FINDINGS:", parts["findings"], "",
-             "IMPRESSION:", parts["impression"], "",
-             f"AI draft by {parts.get('model', 'MedGemma')} from verified findings only. {gate} "
-             "Decision support only: a clinician must review the images and sign this report."]
-    if flags:
-        lines.append(f"Engine flagged {len(flags)} statement(s) the verified findings do not support.")
-    return "\n".join(lines)
+    return "\n".join([f"EXAM: {exam_title(module)}", "", "FINDINGS:", parts["findings"], "",
+                      "IMPRESSION:", parts["impression"]])
 
 
 def _finish(module: str, findings: list[dict], measurements: dict, notes: list[str], engines: dict, trace: dict,
@@ -195,10 +195,16 @@ def _finish(module: str, findings: list[dict], measurements: dict, notes: list[s
     out["triage"] = triage(module, findings, measurements, notes)
     concepts = verified_concepts(module, findings, measurements)
     assessed = assessed_concepts(module, findings, measurements)
+    # What the draft may say: clinical facts only (no model, dataset or operating-point text, which would end up
+    # in the signed report). A customer deployment drafts from cleared findings only.
+    from .present import location as plain_location
+
+    drafted = [f for f in findings if s.audience == "internal" or f.get("validated")]
     verified = {"exam": MODULE_LABEL[module],
-                "flagged_findings": [{k: f.get(k) for k in ("name", "location", "diameter_mm", "volume_ml", "detail")
-                                      if f.get(k) is not None} for f in findings if f.get("flag")],
-                "not_flagged": [f["name"] for f in findings if not f.get("flag")],
+                "flagged_findings": [{k: (plain_location(f.get(k)) if k == "location" else f.get(k))
+                                      for k in ("name", "location", "diameter_mm", "volume_ml")
+                                      if f.get(k) is not None} for f in drafted if f.get("flag")],
+                "not_flagged": [f["name"] for f in drafted if not f.get("flag")],
                 "measurements": {k: f"{v.get('value')} {v.get('unit', '')}".strip() for k, v in measurements.items()},
                 "notes": notes}
     out["verified"] = verified
@@ -215,8 +221,7 @@ def _finish(module: str, findings: list[dict], measurements: dict, notes: list[s
     out["unsupported"] = unsupported(module, (parts or {}).get("findings", "") + " " + (parts or {}).get("impression", ""),
                                      concepts, assessed) if parts else []
     out["report"] = compose(module, parts, out["unsupported"], any(f.get("validated") for f in findings)) or (
-        f"EXAM: {MODULE_LABEL[module].capitalize()}\n\nNo AI findings were produced for this study"
-        f"{' (' + '; '.join(notes) + ')' if notes else ''}. Manual reading required.")
+        f"EXAM: {exam_title(module)}\n\nFINDINGS:\n[No AI draft for this study: dictate the findings.]")
     out["engines"] = engines
     out["decision_support_only"] = True
     out["clinician_review_required"] = True

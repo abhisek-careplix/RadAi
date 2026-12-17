@@ -232,6 +232,6 @@ def secondary_capture(im: Image.Image, study_uid: str, patient_id: str, patient_
     ds.PatientID = patient_id
     ds.PatientName = patient_name
     ds.SeriesNumber = series_number
-    ds.ImageComments = "CarePlix RadAI research output. Not for clinical use."
+    ds.ImageComments = "CarePlix AI evidence map: where the AI found its evidence. Decision support only, not a diagnosis."
     _attach_pixels(ds, im, color=True)
     return _serialize(ds)

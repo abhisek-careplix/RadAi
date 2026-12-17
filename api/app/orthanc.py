@@ -52,7 +52,7 @@ class Orthanc:
         r.raise_for_status()
         for series in sorted(r.json(), key=lambda s: int(s["MainDicomTags"].get("SeriesNumber") or 0)):
             tags = series["MainDicomTags"]
-            if tags.get("SeriesDescription", "").startswith("RadAI"):
+            if is_ai_series(tags):
                 continue
             if series["Instances"]:
                 return series["Instances"][0], tags.get("Modality", "")
@@ -62,8 +62,14 @@ class Orthanc:
         """Original series of a study (our AI series excluded), largest first."""
         r = self.client.get(f"{self.base}/studies/{orthanc_study_id}/series", params={"expand": "true"})
         r.raise_for_status()
-        out = [s for s in r.json() if not s["MainDicomTags"].get("SeriesDescription", "").startswith("RadAI")]
+        out = [s for s in r.json() if not is_ai_series(s["MainDicomTags"])]
         return sorted(out, key=lambda s: len(s["Instances"]), reverse=True)
+
+    def ai_series(self, orthanc_study_id: str) -> list[str]:
+        """Ids of the series RadAI itself stored in a study (evidence maps), earlier names included."""
+        r = self.client.get(f"{self.base}/studies/{orthanc_study_id}/series", params={"expand": "true"})
+        r.raise_for_status()
+        return [s["ID"] for s in r.json() if is_ai_series(s["MainDicomTags"])]
 
     def series_instances(self, series_id: str) -> list[dict]:
         """Every instance of a series with its main tags (Orthanc keeps position and orientation there)."""
@@ -95,6 +101,15 @@ class Orthanc:
 
     def ohif_url(self, study_instance_uid: str) -> str:
         return f"{self.public}/ohif/viewer?StudyInstanceUIDs={study_instance_uid}"
+
+
+# Series RadAI writes into a study (the evidence map). "RadAI" is the name earlier versions used.
+AI_SERIES_PREFIXES = ("RadAI", "CarePlix AI")
+EVIDENCE_SERIES = "CarePlix AI evidence map (decision support)"
+
+
+def is_ai_series(main_tags: dict) -> bool:
+    return str(main_tags.get("SeriesDescription", "")).startswith(AI_SERIES_PREFIXES)
 
 
 _client: Orthanc | None = None

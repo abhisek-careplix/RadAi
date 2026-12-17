@@ -34,6 +34,9 @@ async function proxy(req: NextRequest, ctx: { params: Promise<{ path: string[] }
   // Who is acting: taken only from IAP's header (clients cannot set it through IAP), never from the browser.
   const user = signedInEmail(req);
   if (user) headers.set("x-careplix-user", user);
+  // the reader's "Customer view" choice; the API lets only CarePlix accounts choose the internal view
+  const view = req.cookies.get("radai_view")?.value;
+  if (view === "customer" || view === "internal") headers.set("x-radai-audience", view);
   const init: RequestInit & { duplex?: string } = { method: req.method, headers, cache: "no-store" };
   if (req.method !== "GET" && req.method !== "HEAD") {
     init.body = req.body;

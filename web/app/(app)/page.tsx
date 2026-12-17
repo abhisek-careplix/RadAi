@@ -32,6 +32,7 @@ import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Archive, ListTodo, Upload } from "lucide-react";
 import { ImportDialog } from "@/components/import-dialog";
 import { contextLine } from "@/components/review";
+import { InternalOnly } from "@/components/ui";
 import { api, type Study } from "@/lib/api";
 import { clean, critical, DOT, EXAM, exam, findingName, GROUPS, group, inGroup, needsSeries, reason, thumb, type Group } from "@/lib/studies";
 
@@ -137,8 +138,8 @@ function Inspector({ id, summary, onRerun }: { id: string; summary: Study; onRer
           {critical(s) && <Token size="sm" color="red" label="Time-critical" />}
           <Token size="sm" label={exam(s)} />
           {s.report_status === "reviewed"
-            ? <Token size="sm" color="green" label={`Signed${s.report?.reviewer ? ` by ${s.report.reviewer}` : ""}`} />
-            : s.report_by ? <Token size="sm" color="blue" label={`Draft by ${s.report_by}`} />
+            ? <Token size="sm" color="green" label={`Signed${s.report?.reviewer ? ` by ${s.report.reviewer.split("@")[0]}` : ""}`} />
+            : s.report_by ? <Token size="sm" color="blue" label={`Draft by ${s.report_by.split("@")[0]}`} />
               : <Token size="sm" color="gray" label="Not signed" />}
           {s.communicated_at && <Token size="sm" color="green" label="Result passed on" />}
         </HStack>
@@ -149,7 +150,7 @@ function Inspector({ id, summary, onRerun }: { id: string; summary: Study; onRer
 
       <HStack gap={2} wrap="wrap">
         <Button label="Open study" variant="primary" href={`/studies/${s.id}`} />
-        <Button label="Open in OHIF" variant="secondary" href={s.ohif_url} target="_blank" />
+        <Button label="Open full viewer" variant="secondary" href={s.ohif_url} />
         <Button label="Re-run AI" variant="ghost" onClick={onRerun} isDisabled={g === "analysing"} />
       </HStack>
 
@@ -172,13 +173,13 @@ function Inspector({ id, summary, onRerun }: { id: string; summary: Study; onRer
           <Heading level={3}>AI findings</Heading>
           <List density="compact" hasDividers>
             {tb && (
-              <ListItem label={`Tuberculosis: ${tb.call}`} description={`Score ${tb.score.toFixed(2)} against threshold ${tb.threshold.toFixed(2)}`}
-                endContent={<Token size="sm" color={tb.validated ? "green" : "gray"} label={tb.validated ? "Gate-cleared" : "Research only"} />} />
+              <ListItem label={`TB screening: ${tb.call}`} description={`score ${tb.score.toFixed(2)} · alert level ${tb.threshold.toFixed(2)}`}
+                endContent={<InternalOnly><Token size="sm" color={tb.validated ? "green" : "gray"} label={tb.validated ? "Gate-cleared" : "Research only"} /></InternalOnly>} />
             )}
             {flagged.map((f, i) => (
               <ListItem key={`${f.name}-${i}`} label={findingName(f.name)}
                 description={[f.diameter_mm ? `${f.diameter_mm.toFixed(0)} mm` : "", f.location || "", f.urgency || "", `score ${f.score.toFixed(2)}`].filter(Boolean).join(" · ")}
-                endContent={<Token size="sm" color={f.validated ? "green" : "gray"} label={f.validated ? "Gate-cleared" : "Research only"} />} />
+                endContent={<InternalOnly><Token size="sm" color={f.validated ? "green" : "gray"} label={f.validated ? "Gate-cleared" : "Research only"} /></InternalOnly>} />
             ))}
             {meas.map(([k, m]) => (
               <ListItem key={k} label={k} endContent={<Text type="body">{typeof m.value === "number" ? m.value.toFixed(m.value < 10 ? 1 : 0) : String(m.value)} {m.unit || ""}</Text>} />

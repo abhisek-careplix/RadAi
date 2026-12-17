@@ -10,10 +10,16 @@ def test_reasons_split_from_governance():
         "Non-commercial testing: TB model passed the performance gate; licence not cleared for commercial use",
         "Pneumothorax (critical, 0.99) (research only, findings model not gate-cleared)",
         "Fracture: research only, model not yet gate-cleared",
-    ]}, "findings": []}
-    v = present.view(result)
+    ]}, "quality": {"status": "ok"},
+        "tb": {"call": "positive", "score": 0.42, "threshold": 0.32, "gates": {"performance_gate": {"passed": True}}},
+        "findings": [{"name": "Pneumothorax", "flag": True, "urgency": "critical", "score": 0.99, "validated": False}]}
+    token = present.set_audience("internal")
+    try:
+        v = present.view(result)
+    finally:
+        present._audience.reset(token)
     assert v["priority"] == "review first"
-    assert v["reasons"] == ["TB model above threshold (0.42 ≥ 0.32)", "Pneumothorax (critical, 0.99)"]
+    assert v["reasons"] == ["TB screening positive", "Pneumothorax (critical)"]  # clinical words, no scores
     assert len(v["notes"]) == 3 and present.RESEARCH_NOTE in v["notes"]
     assert v["critical"] is False  # the pneumothorax came from a research-only model
 

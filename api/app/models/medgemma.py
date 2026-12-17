@@ -30,6 +30,7 @@ findings model" (and "a research-only model" when validated_for_clinical_use is 
 evidence of" or any wording that states the finding is present. Do not describe devices, lines, tubes or
 anatomy beyond what the quality notes say.
 
+Never name a model, a dataset, a vendor or a software product, and never mention scores, thresholds, operating points or validation: the radiologist signs this text as their own report.
 Verified findings (from CarePlix's pipeline):
 {verified}
 
@@ -101,6 +102,7 @@ Only the findings listed (flagged or not flagged) were assessed. Never describe 
 and never call anything normal, intact, unremarkable or clear: say only which listed findings the screening
 model did or did not flag.
 
+Never name a model, a dataset, a vendor or a software product, and never mention scores, thresholds, operating points or validation: the radiologist signs this text as their own report.
 Verified findings (from CarePlix's pipeline):
 {verified}
 

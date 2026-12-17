@@ -57,7 +57,7 @@ def test_post_check_catches_out_of_exam_reassurance():
 def test_no_findings_means_no_draft():
     out = multi._finish("msk_xray", [], {}, ["No fracture model result: read manually"], {},
                         {"_t0": 0.0, "steps": []})
-    assert out["report_parts"] is None and "Manual reading required" in out["report"]
+    assert out["report_parts"] is None and "No AI draft for this study" in out["report"]
     assert out["engines"]["medgemma"]["state"] == "skipped"
 
 
@@ -101,7 +101,7 @@ def test_missing_fracture_head_is_not_a_finding(monkeypatch):
         "boxes": [], "models": {"fracture_head": {"ok": False, "error": "FractureModelMissing: none", "ms": 3}}})
     monkeypatch.setattr(multi, "draft", lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not draft")))
     out = multi.analyze_msk(Image.new("L", (64, 64)), b"x")
-    assert out["findings"] == [] and "Manual reading required" in out["report"]
+    assert out["findings"] == [] and "No AI draft for this study" in out["report"]
     assert out["engines"]["fracture_head"]["state"] == "failed"
     assert multi.gate_status("", "fracture_detect")["validated"] is False
 
@@ -122,4 +122,4 @@ def test_single_ct_slice_asks_for_the_whole_series(monkeypatch):
     monkeypatch.setattr(get_settings(), "ct_url", "https://ct.example")
     out = multi.analyze_ct("chest_ct", "series-1", {"instances": 1}, lambda: b"x")
     assert out["findings"] == [] and "upload the whole series" in out["notes"][0]
-    assert "Manual reading required" in out["report"]
+    assert "No AI draft for this study" in out["report"]

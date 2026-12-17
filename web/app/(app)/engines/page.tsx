@@ -16,6 +16,7 @@ import { Heading, Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { Token } from "@astryxdesign/core/Token";
 import { LicencesTable, ModelsTable, taskLabel, type LicenceRow, type ModelRow } from "@/components/registry-tables";
+import { TeamOnlyPage } from "@/components/ui";
 import { type Json, api } from "@/lib/api";
 import { SCREENING } from "@/lib/features";
 
@@ -36,6 +37,10 @@ function Service({ ok, label, warnOnly = false }: { ok: boolean; label: string; 
 const sentence = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 export default function Registry() {
+  return <TeamOnlyPage><RegistryPage /></TeamOnlyPage>;
+}
+
+function RegistryPage() {
   const [reg, setReg] = useState<Json | null>(null);
   const [status, setStatus] = useState<Json | null>(null);
   const [err, setErr] = useState("");
@@ -99,9 +104,10 @@ export default function Registry() {
           <VStack gap={0}>
             <VStack gap={3} padding={4} paddingBlockEnd={0}>
               <Text type="body" color="secondary">
-                For each task the engine uses the best model that has passed both the licence gate and the performance
-                gate. Everything else runs in shadow: logged for evaluation, never used clinically. Combining models is
-                not assumed to help.
+                {reg?.mode === "clinical"
+                  ? "Clinical mode: for each task the engine uses the best model that has passed both the licence gate and the performance gate. Everything else runs in shadow, logged for evaluation and never used."
+                  : "Research mode: for each task the engine uses the best model that has passed the performance gate, even before its licence is signed off. Models that have not passed are labelled research only: they can raise the priority internally, and a customer never sees them. Everything else runs in shadow, logged for evaluation."}
+                {" "}Combining models is not assumed to help.
               </Text>
               {reg && (
                 <HStack gap={4} vAlign="center" wrap="wrap">

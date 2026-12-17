@@ -6,8 +6,8 @@ import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { CriticalResult, Priors, StudyFollowUps, useReview, Verdict } from "@/components/review";
-import { Bar, GateToken, Section } from "@/components/ui";
-import { MODULES, type ModuleFinding, type Result, type Study } from "@/lib/api";
+import { Bar, GateToken, InternalOnly, Section } from "@/components/ui";
+import type { ModuleFinding, Result, Study } from "@/lib/api";
 import { clean, detail } from "@/lib/studies";
 
 /** The verdict key for a finding: its name, and its location when one finding type can appear more than once. */
@@ -38,7 +38,7 @@ export function PriorityCallout({ r, empty }: { r: Result; empty: string }) {
           </List>
         ) : <Text type="body" color="secondary">{empty}</Text>}
         {notes.length > 0 && (
-          <Text type="supporting" color="secondary">Model status: {notes.join(" ")}</Text>
+          <InternalOnly><Text type="supporting" color="secondary">Model status: {notes.join(" ")}</Text></InternalOnly>
         )}
       </Banner>
       <Verdict item="priority" what="the suggested priority" />
@@ -57,21 +57,22 @@ export function ModuleSummary({ study }: { study: Study }) {
   return (
     <VStack gap={6}>
       <CriticalResult />
-      <Section title="Suggested priority" aside={`${MODULES[r.module || ""] || r.module} · engine ${r.engine_version} · ${r.mode}`}>
-        <PriorityCallout r={r} empty="No model flagged a finding." />
+      <Section title="Suggested priority"
+        aside={<InternalOnly><Text type="supporting" color="secondary">Engine {r.engine_version} · {r.mode} mode</Text></InternalOnly>}>
+        <PriorityCallout r={r} empty="Nothing the AI checks raised the priority." />
       </Section>
 
       <Section title="Findings" aside={findings.length ? `${findings.filter((f) => f.flag).length} of ${findings.length} flagged` : undefined}>
-        {findings.length === 0 && <Text type="body" color="secondary">No model findings for this study.</Text>}
+        {findings.length === 0 && <Text type="body" color="secondary">No AI findings for this study.</Text>}
         <VStack gap={4}>
           {findings.map((f, i) => (
             <VStack gap={1} key={`${f.name}-${i}`}>
               <Bar
                 name={[f.name, f.diameter_mm ? `${f.diameter_mm.toFixed(0)} mm` : "", f.volume_ml ? `${f.volume_ml.toFixed(1)} ml` : "", f.location || ""].filter(Boolean).join(" · ")}
                 value={f.score} strong={f.flag} threshold={f.threshold}
-                note={[`threshold ${f.threshold.toFixed(2)}`, f.model, f.detail].filter(Boolean).join(" · ")} />
+                note={`alert level ${f.threshold.toFixed(2)}`} />
               <HStack gap={2} vAlign="center" wrap="wrap">
-                <GateToken validated={f.validated} />
+                <InternalOnly><GateToken validated={f.validated} /></InternalOnly>
                 {show && f.flag && typeof f.slice === "number" && (
                   <Button size="sm" variant="secondary" label={`Show on slice ${f.slice + 1}`} onClick={() => show(f.slice!)} />
                 )}
@@ -86,7 +87,7 @@ export function ModuleSummary({ study }: { study: Study }) {
         <Section title="Measurements">
           <List density="compact" hasDividers>
             {meas.map(([k, m]) => (
-              <ListItem key={k} label={k} description={m.model || undefined}
+              <ListItem key={k} label={k}
                 endContent={<Text type="label">{value(m)} {m.unit || ""}</Text>} />
             ))}
           </List>
@@ -94,7 +95,7 @@ export function ModuleSummary({ study }: { study: Study }) {
       )}
 
       {(r.evidence?.length || 0) > 0 && (
-        <Section title="Slices to look at" aside={show ? "select one to show it" : "open in OHIF to scroll to them"}>
+        <Section title="Slices to look at" aside={show ? "select one to show it" : "open the full viewer to scroll to them"}>
           <List density="compact" hasDividers>
             {r.evidence!.slice(0, 8).map((e, i) => (
               <ListItem key={i} label={e.label} onClick={show ? () => show(e.slice) : undefined}

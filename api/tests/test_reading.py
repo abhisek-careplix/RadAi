@@ -146,3 +146,22 @@ def test_ct_and_xray_analyses_run_in_separate_lanes(client, monkeypatch):
     assert main.lane("an1") is main.LANES["ct"]
     assert main.lane("an2") is main.LANES["xray"]
     assert main.lane("missing") is main.LANES["xray"]
+
+
+def test_customer_view_over_http(client):
+    import json
+
+    from tests.test_audience import DENY
+
+    hospital = {"x-careplix-user": "radiologist@hospital.org"}
+    for path in ("/api/registry", "/api/accuracy", "/api/panel", "/api/status"):
+        assert client.get(path, headers=hospital).status_code == 404, path
+    assert client.get("/api/audience", headers=hospital).json() == {"audience": "customer", "can_switch": False}
+    asked = client.get("/api/audience", headers={**ME, "x-radai-audience": "internal"}).json()
+    assert asked == {"audience": "internal", "can_switch": True}
+    st = client.get("/api/studies/st1", headers=hospital).json()
+    assert not DENY.search(json.dumps(st)), DENY.search(json.dumps(st))[0]
+    assert st["analysis"]["result"]["findings"] == []  # not from a cleared model
+    log = client.get("/api/studies/st1/audit", headers=hospital).json()
+    assert all("audit" not in e["payload"] for e in log)
+    assert client.get("/api/about", headers=hospital).json()["products"]

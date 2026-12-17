@@ -64,6 +64,7 @@ class Report(Base):
     signed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # A signed report is final: corrections are appended as addenda [{text, by, at}], never edited in place.
     addenda: Mapped[list] = mapped_column(JSON, default=list)
+    source: Mapped[str] = mapped_column(String(16), default="")  # ai | template | manual: what the text started from
     study: Mapped[Study] = relationship(back_populates="report")
 
 
@@ -156,4 +157,5 @@ def init_db() -> None:
         c.execute(text("ALTER TABLE reports ADD COLUMN IF NOT EXISTS signed_at TIMESTAMPTZ"))
         c.execute(text("ALTER TABLE reports ADD COLUMN IF NOT EXISTS addenda JSON DEFAULT '[]'"))
         c.execute(text("ALTER TABLE studies ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ"))
+        c.execute(text("ALTER TABLE reports ADD COLUMN IF NOT EXISTS source VARCHAR(16) DEFAULT ''"))
         c.execute(text("ALTER TABLE studies ADD COLUMN IF NOT EXISTS archive_reason VARCHAR(200) DEFAULT ''"))

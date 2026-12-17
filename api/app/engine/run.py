@@ -184,22 +184,25 @@ def analyze(im: Image.Image) -> tuple[dict, dict[str, Image.Image]]:
 
     # 6. Report from verified findings only -------------------------------------------------------------------
     zones = sorted({r["zone"] for r in regions}) if tb_call["call"] in ("positive", "indeterminate") else []
+    # What the draft may say. No model, dataset or vendor names: the draft becomes the signed report. A customer
+    # deployment drafts from cleared findings only; internally, research flags are included and labelled as such.
+    internal = s.audience == "internal"
+    drafted = [f for f in findings if f["flag"] and (internal or f["validated"])]
     verified = {
         "image": {"projection": (second or {}).get("projection", "not checked"),
                   "quality": (second or {}).get("image_quality", "not checked"),
                   "quality_notes": (second or {}).get("quality_notes", ""),
-                  "quality_source": "independent reader (advisory)" if second else "none"},
+                  "quality_source": "image quality check (advisory)" if second else "none"},
         "tb_screening": {"result": tb_call["call"],
-                         "model": tb_primary["name"] if tb_primary else None,
                          "validated_for_clinical_use": bool(tb_primary and tb_primary["validated"]),
                          "evidence_location": zones},
-        "other_findings": ([{"name": f["name"], "score": round(f["score"], 2), "model": "X-Raydar",
-                             "validated_for_clinical_use": f["validated"]} for f in findings if f["flag"]]
-                           or ("none flagged by X-Raydar (37 findings checked)" if findings else
-                               "none verified (no findings model ran)")),
+        "other_findings": ([{"name": f["name"], "score": round(f["score"], 2),
+                             "validated_for_clinical_use": f["validated"]} for f in drafted]
+                           or ("none flagged by the findings screen" if findings else
+                               "none verified (no findings screen ran)")),
     }
     verified_concepts = {"tuberculosis", "opacity"} if tb_call["call"] in ("positive", "indeterminate") else set()
-    verified_concepts |= decide.concepts_of([f["name"] for f in findings if f["flag"]])
+    verified_concepts |= decide.concepts_of([f["name"] for f in drafted])
     report_parts, unsupported = None, []
     mg = next((m for m in ("medgemma-2-26b", "medgemma-2-e4b") if m in avail), None)
     if mg and quality["status"] != "reject":
@@ -260,25 +263,14 @@ def compose(verified, tb_call, quality, parts, unsupported, tb_primary, trace) -
     else:
         technique = (f"TECHNIQUE: {img['projection']} chest radiograph; quality {img['quality']}"
                      + (f" ({img['quality_notes']})" if img["quality_notes"] else "") + ".")
-    lines = ["CAREPLIX RADAI · AI-ASSISTED DRAFT · REQUIRES RADIOLOGIST REVIEW", "", technique, ""]
+    # Clinical text only: this becomes the signed report. The editor shows that it is an AI draft and highlights
+    # unsupported sentences; the model, gates and engine version are in the analysis (AI details), not the report.
+    lines = [technique, ""]
     if parts:
         lines += ["FINDINGS:", parts["findings"], "", "IMPRESSION:", parts["impression"]]
     else:
-        lines += ["FINDINGS:", "[Report model unavailable; radiologist to dictate.]", "",
+        lines += ["FINDINGS:", "[No AI draft for this study: dictate the findings.]", "",
                   "IMPRESSION:", f"TB screening: {tb_call['call']}."]
     if quality["status"] == "reject":
-        lines += ["", f"IMAGE NOT SUITABLE FOR AI TRIAGE: {quality['reason']}"]
-    if unsupported:
-        lines += ["", "ENGINE CHECK: the draft contains statements not backed by verified findings:"]
-        lines += [f"  - [{u['concept']}] {u['sentence']}" for u in unsupported]
-    if tb_primary:
-        g = tb_primary.get("gates") or {}
-        perf = (g.get("performance_gate") or {}).get("passed")
-        lic = (g.get("licence_gate") or {}).get("passed")
-        gates = ("passed CarePlix licence and performance gates" if tb_primary["validated"] else
-                 f"performance gate {'passed' if perf else 'NOT passed'}; licence gate "
-                 f"{'passed' if lic else 'NOT passed (non-commercial testing only)'}")
-        lines += ["", f"TB model: {tb_primary['name']} ({tb_primary['version']}), score {tb_call.get('score', 0):.2f}, "
-                      f"threshold {tb_call.get('threshold', 0):.2f} ({tb_call.get('operating_point')}); {gates}."]
-    lines += [f"Engine {trace['engine_version']} · mode {trace['mode']} · registry {trace['registry_digest']}"]
+        lines += ["", f"Image not suitable for AI reading: {quality['reason']}."]
     return "\n".join(lines)

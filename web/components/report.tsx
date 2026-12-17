@@ -68,6 +68,13 @@ export function printReport(id: string) {
   window.open(`/studies/${id}/print#print`, "_blank", "noopener");
 }
 
+const CONCEPT: Record<string, string> = { nodule_mass: "Nodule or mass", midline_shift: "Midline shift" };
+/** "nodule_mass" -> "Nodule or mass": the finding a sentence mentions, in words. */
+function concept(c: string): string {
+  const s = CONCEPT[c] ?? c.replace(/_/g, " ");
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
 export function ReportEditor({ study, onSaved, next }: { study: Study; onSaved: (s: Study) => void; next?: Study | null }) {
   const signed = study.report?.status === "reviewed";
   return signed
@@ -90,6 +97,10 @@ function DraftReport({ study, onSaved }: { study: Study; onSaved: (s: Study) => 
   const dirty = draft !== null && draft !== saved;
   const unsupported = study.analysis?.result?.unsupported || [];
   const hasAi = !!study.analysis?.result?.report;
+  // the AI actually drafted it (not just the "no AI draft" placeholder) and the text started from that draft
+  const aiDrafted = !!study.analysis?.result?.report_parts && (study.report?.source || "ai") === "ai";
+  const [source, setSource] = useState<string | null>(null);  // what the editor's text started from
+  const [pendingSource, setPendingSource] = useState<string | null>(null);
 
   useEffect(() => {
     if (!dirty) return;
@@ -101,7 +112,9 @@ function DraftReport({ study, onSaved }: { study: Study; onSaved: (s: Study) => 
   async function save(state: "draft" | "reviewed") {
     setBusy(state); setErr("");
     try {
-      const s = await api.saveReport(study.id, { text, status: state, reviewer: signer });
+      const s = await api.saveReport(study.id, {
+        text, status: state, reviewer: signer, source: source ?? study.report?.source ?? (text.trim() ? "manual" : ""),
+      });
       onSaved(s);
       setDraft(null);
       setConfirm(false);
@@ -116,20 +129,21 @@ function DraftReport({ study, onSaved }: { study: Study; onSaved: (s: Study) => 
 
   function applyTemplate(key: string) {
     const next = template(study, key);
-    if (text.trim() && text.trim() !== next.trim()) setReplaceWith(next);
-    else setDraft(next);
+    const from = key === "ai" ? "ai" : "template";
+    if (text.trim() && text.trim() !== next.trim()) { setReplaceWith(next); setPendingSource(from); }
+    else { setDraft(next); setSource(from); }
   }
 
   return (
     <VStack gap={4}>
       <Banner status="info" collapsible={false}
-        title={hasAi ? "Draft written by MedGemma from the verified findings only" : "No AI draft for this study"}
+        title={aiDrafted ? "AI-assisted draft, from the AI's flagged findings only" : "No AI draft for this study"}
         description="Edit it, and sign only after you have read the images yourself." />
       {unsupported.length > 0 && (
-        <Banner status="warning" collapsible={false} title={`${unsupported.length} statement${unsupported.length > 1 ? "s are" : " is"} not backed by a verified finding`}
+        <Banner status="warning" collapsible={false} title={`${unsupported.length} statement${unsupported.length > 1 ? "s are" : " is"} not backed by an AI finding`}
           description="Remove or correct these before signing.">
           <List density="compact">
-            {unsupported.map((u, i) => <ListItem key={i} label={<Text type="body">&ldquo;{u.sentence}&rdquo;</Text>} description={u.concept} />)}
+            {unsupported.map((u, i) => <ListItem key={i} label={<Text type="body">&ldquo;{u.sentence}&rdquo;</Text>} description={concept(u.concept)} />)}
           </List>
         </Banner>
       )}
@@ -169,7 +183,7 @@ function DraftReport({ study, onSaved }: { study: Study; onSaved: (s: Study) => 
         actionLabel="Sign report" actionVariant="primary" isActionLoading={busy === "reviewed"} onAction={() => save("reviewed")} />
       <AlertDialog isOpen={replaceWith !== null} onOpenChange={(o) => !o && setReplaceWith(null)} title="Replace the report text?"
         description="The text in the editor will be replaced by the template. Your current text is not kept."
-        actionLabel="Replace" onAction={() => { setDraft(replaceWith); setReplaceWith(null); }} />
+        actionLabel="Replace" onAction={() => { setDraft(replaceWith); setSource(pendingSource); setReplaceWith(null); }} />
     </VStack>
   );
 }

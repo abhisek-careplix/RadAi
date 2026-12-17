@@ -129,6 +129,25 @@ Gleamer/DeepHealth, Oxipit/Sectra, Rad AI and PowerScribe. Sources are in the pr
 - Found in review: X-Raydar's "Object" finding meant nothing to a reader.
 - Fixed today: it is shown as "Foreign object or device".
 
+## Customer view and model information (17 December)
+
+- **One switch, two audiences.** `AUDIENCE=customer|internal` per deployment (the hosted demo defaults to customer).
+  A CarePlix account can flip the "Customer view" switch in the top bar; any other account always reads as a customer.
+- **Customers** see clinical wording only, from models that passed the performance gate:
+  - research outputs never set the priority or feed the draft;
+  - no model, dataset, vendor, gate or operating point appears on any screen, in any API response, in the
+    activity log or in the report;
+  - Accuracy and Model registry are replaced by "About the AI": intended use, measured performance and limits for
+    each product.
+- **The CarePlix team** gets every model detail in one place:
+  - the AI details tab on every study (model, version, operating point, gates and why, shadow models, unvalidated
+    observations, the independent reader, the model panel, CT model notes, the engine trace);
+  - the AI models menu (Accuracy, Model registry).
+- **Report drafts are clinical text only** in both views. The model and engine provenance stays in the analysis and
+  the audit trail, and the print footer mentions AI only when the signed text started from the AI draft.
+- **Tests:** `api/tests/test_audience.py` checks every exam type against a denylist of model, dataset and vendor
+  names; a browser scan of every screen in the customer view found none.
+
 ## Still weak: say it, or avoid it, in a demo
 
 1. **Demo worklist content (being fixed).** The test studies (near-identical imports, a duplicate, single CT

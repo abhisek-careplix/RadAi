@@ -127,7 +127,7 @@ export function CriticalResult() {
   const rv = useReview();
   if (!rv) return null;
   const comms = rv.study.communications || [];
-  const urgent = rv.study.triage?.priority === "review first";
+  const urgent = !!rv.study.triage?.critical;  // time-critical only; "Record a critical result" stays in the menu
   if (!comms.length && !urgent) return null;
   if (!comms.length) {
     return (

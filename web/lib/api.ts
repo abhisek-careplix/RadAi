@@ -14,8 +14,10 @@ export type GateInfo = {
 
 export type TB = {
   score: number; threshold: number; flag: boolean; call: "positive" | "negative" | "indeterminate" | "unavailable";
-  operating_point: string; band?: number; margin?: number;
-  metrics: Record<string, unknown>; trained_on: string; version: string;
+  band?: number; margin?: number;
+  /** customer view: the product name only. The rest is model information (internal view only). */
+  product?: string;
+  operating_point?: string; metrics?: Record<string, unknown>; trained_on?: string; version?: string;
   model?: string; name?: string; validated?: boolean; gates?: GateInfo;
 };
 
@@ -48,25 +50,26 @@ export type Result = {
   notes?: string[];
   evidence?: { slice: number; kind: string; label: string }[];
   series?: Json & { spacing_mm?: number[]; shape?: number[] };
-  mode: string; engine_version: string; validated_for_clinical_use: boolean;
+  // Fields marked "internal" are model information: the API leaves them out for a customer.
+  mode?: string; engine_version?: string; validated_for_clinical_use?: boolean; // internal
   quality: { status: string; reason: string; projection?: string; image_quality?: string };
-  second_opinion: SecondOpinion | null;
+  second_opinion?: SecondOpinion | null; // internal
   tb: TB | null;
-  tb_shadow: ShadowTB[];
-  disagreements: { source: string; escalates: boolean; detail: string }[];
+  tb_shadow?: ShadowTB[]; // internal
+  disagreements?: { source: string; escalates: boolean; detail: string }[]; // internal
   triage: Triage;
   regions: Region[];
-  heatmap_source?: string;
-  observations: Score[];
-  xraydar_urgency?: string;
-  verified: Json;
-  report_parts: { findings: string; impression: string; patient_summary: string; model: string } | null;
+  heatmap_source?: string | null;
+  observations?: Score[]; // internal
+  xraydar_urgency?: string; // internal
+  verified?: Json;
+  report_parts: { findings?: string; impression?: string; patient_summary?: string; model?: string } | null;
   unsupported: { sentence: string; concept: string }[];
   report: string;
-  engines: Record<string, EngineState>;
-  audit: Json;
-  panel?: Record<string, PanelRead>;
-  pacs_writeback?: boolean | string;
+  engines?: Record<string, EngineState & { version?: string }>; // internal
+  audit?: Json; // internal
+  panel?: Record<string, PanelRead>; // internal
+  pacs_writeback?: boolean | string; // internal
   image: { width: number; height: number };
 };
 
@@ -115,6 +118,8 @@ export type Study = {
 export type Addendum = { text: string; by: string; at: string };
 export type Report = {
   text: string; status: string; reviewer: string; updated_at: string; signed_at?: string | null; addenda?: Addendum[];
+  /** ai: the text started from the AI draft; template; manual */
+  source?: string;
 };
 /** From the DICOM header; any field may be empty for de-identified data. */
 export type DicomContext = {
@@ -196,7 +201,15 @@ async function j<T>(r: Response): Promise<T> {
 const json = (method: string, body: unknown): RequestInit =>
   ({ method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
+/** The customer's "About the AI" page: one card per product, in clinical words. */
+export type About = {
+  use: string;
+  products: { id: string; name: string; kind: string; exam: string; intended_use: string; output?: string;
+    performance?: string[]; limitations?: string[] }[];
+};
+
 export const api = {
+  about: () => fetch("/api/about", { cache: "no-store" }).then(j<About>),
   studies: (removed = false) => fetch(`/api/studies${removed ? "?archived=true" : ""}`, { cache: "no-store" }).then(j<Study[]>),
   study: (id: string) => fetch(`/api/studies/${id}`, { cache: "no-store" }).then(j<Study>),
   status: () => fetch("/api/status", { cache: "no-store" }).then(j<Json>),
@@ -251,7 +264,7 @@ export const api = {
   reanalyze: (id: string) => fetch(`/api/studies/${id}/analyze`, { method: "POST" }).then(j<Analysis>),
   archive: (id: string, reason: string) => fetch(`/api/studies/${id}/archive`, json("POST", { reason })).then(j<Study>),
   restore: (id: string) => fetch(`/api/studies/${id}/restore`, { method: "POST" }).then(j<Study>),
-  saveReport: (id: string, body: { text: string; status: string; reviewer: string }) =>
+  saveReport: (id: string, body: { text: string; status: string; reviewer: string; source?: string }) =>
     fetch(`/api/studies/${id}/report`, {
       method: "PUT",
       headers: { "content-type": "application/json" },
