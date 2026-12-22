@@ -115,3 +115,33 @@ def test_rejects_tiny_and_unsupported_images():
         imaging.decode(small.getvalue())
     with pytest.raises(imaging.DecodeError):
         imaging.decode(b"not an image")
+
+
+def test_flags_unchecked_reassurance_and_tb_contradictions():
+    text = ("The radiograph is a PA projection of adequate quality. "
+            "Radiographic features that can be seen in pulmonary tuberculosis were flagged by the screening model. "
+            "The heart size is normal and the mediastinal contours are unremarkable. "
+            "No pleural effusion. The lungs are otherwise clear. "
+            "The screening result is indeterminate and needs radiologist review.")
+    flags = decide.unsupported_statements(text, {"tuberculosis", "opacity"}, assessed={"tuberculosis"},
+                                          tb_call="positive")
+    concepts = [f["concept"] for f in flags]
+    assert "reassurance about anatomy no model assessed" in concepts  # heart and mediastinum
+    assert "effusion: not assessed by any model" in concepts
+    assert "contradicts the TB screening result (positive)" in concepts
+    assert not any("PA projection" in f["sentence"] for f in flags)  # technique is allowed
+    assert not any("were flagged by the screening model" in f["sentence"] for f in flags)  # the TB sentence
+
+
+def test_absence_allowed_only_for_assessed_findings():
+    text = "No radiographic features of TB were flagged by the screening model. No pleural effusion was flagged."
+    assert decide.unsupported_statements(text, set(), assessed={"tuberculosis", "effusion"}, tb_call="negative") == []
+    flags = decide.unsupported_statements(text, set(), assessed={"tuberculosis"}, tb_call="negative")
+    assert [f["concept"] for f in flags] == ["effusion: not assessed by any model"]
+
+
+def test_tb_statement_is_the_one_sentence():
+    assert decide.tb_statement("positive", ["right upper zone"]).startswith(
+        "Radiographic features that can be seen in pulmonary tuberculosis were flagged by the screening model in the right upper zone")
+    for call in ("positive", "indeterminate", "negative"):
+        assert decide.tb_claim(decide.tb_statement(call)) == call  # the check reads our own sentence correctly

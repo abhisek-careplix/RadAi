@@ -19,12 +19,16 @@ from ..imaging import data_uri
 
 PROMPT = """You are drafting a chest radiograph report for a radiologist to review and sign.
 
-Write the report ONLY from the verified findings below. You may describe the image in neutral terms
-(projection, quality) but you must not add any abnormality, diagnosis, or recommendation that is not in the
-verified list. If the TB decision is "indeterminate", say the screening result is indeterminate and needs
-radiologist review. If it is "positive", say radiographic features that can be seen in pulmonary
-tuberculosis were flagged and that microbiological confirmation is required; never state that the patient
-has TB. If it is "negative", say no radiographic features of TB were flagged by the screening model.
+Write the report ONLY from the verified findings below. You may describe how the image was taken (projection,
+quality), but you must not add any abnormality, diagnosis, or recommendation that is not in the verified list.
+For TB, use tb_screening.statement word for word as the first impression point, and do not describe the TB
+result any other way anywhere (never "indeterminate" unless that statement says so); never state that the
+patient has TB.
+Only the TB screen and the listed other_findings were assessed. Never describe, or call normal, clear, intact
+or unremarkable, any structure: not the lungs, heart, mediastinum, hila, pleura, diaphragm, bones or soft
+tissues. Never write "no <finding>" for anything that is not in the verified list. If nothing else was
+flagged, say only that no other findings were flagged by the screening model and that the radiologist reviews
+the whole film.
 Each entry in other_findings is an AI screening flag awaiting radiologist confirmation: write "flagged by the
 findings model" (and "a research-only model" when validated_for_clinical_use is false), never "there is
 evidence of" or any wording that states the finding is present. Do not describe devices, lines, tubes or

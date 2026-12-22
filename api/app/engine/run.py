@@ -193,7 +193,7 @@ def analyze(im: Image.Image) -> tuple[dict, dict[str, Image.Image]]:
                   "quality": (second or {}).get("image_quality", "not checked"),
                   "quality_notes": (second or {}).get("quality_notes", ""),
                   "quality_source": "image quality check (advisory)" if second else "none"},
-        "tb_screening": {"result": tb_call["call"],
+        "tb_screening": {"result": tb_call["call"], "statement": decide.tb_statement(tb_call["call"], zones),
                          "validated_for_clinical_use": bool(tb_primary and tb_primary["validated"]),
                          "evidence_location": zones},
         "other_findings": ([{"name": f["name"], "score": round(f["score"], 2),
@@ -203,6 +203,8 @@ def analyze(im: Image.Image) -> tuple[dict, dict[str, Image.Image]]:
     }
     verified_concepts = {"tuberculosis", "opacity"} if tb_call["call"] in ("positive", "indeterminate") else set()
     verified_concepts |= decide.concepts_of([f["name"] for f in drafted])
+    # what some model actually checked (flagged or not): the draft may say "no X" only about these
+    assessed = {"tuberculosis"} | decide.concepts_of([f["name"] for f in findings if internal or f["validated"]])
     report_parts, unsupported = None, []
     mg = next((m for m in ("medgemma-2-26b", "medgemma-2-e4b") if m in avail), None)
     if mg and quality["status"] != "reject":
@@ -212,7 +214,7 @@ def analyze(im: Image.Image) -> tuple[dict, dict[str, Image.Image]]:
         if report_parts:
             unsupported = decide.unsupported_statements(
                 " ".join([report_parts["findings"], report_parts["impression"], report_parts["patient_summary"]]),
-                verified_concepts)
+                verified_concepts, assessed, tb_call["call"])
 
     report = compose(verified, tb_call, quality, report_parts, unsupported, tb_primary, trace)
     trace["finished_at"] = datetime.now(UTC).isoformat(timespec="seconds")

@@ -126,18 +126,74 @@ NORMAL_CLAIM = re.compile(
     r"|unremarkable (chest|study|radiograph|lungs?)|within normal limits", re.I)
 
 
-def unsupported_statements(text: str, verified_concepts: set[str]) -> list[dict]:
+# "Normal"-type wording about anatomy: only a model that assessed a structure may back it ("the heart size is normal",
+# "the mediastinal contours are unremarkable", "the lungs are clear", "bones are intact").
+REASSURANCE = re.compile(r"\bnormal\b|unremarkable|\bclear\b|\bintact\b|within normal limits|"
+                         r"no (other |further )?(acute |significant |focal )?(abnormalit|finding)", re.I)
+# Sentences about how the image was taken, not about the patient: "adequate quality", "good inspiration"
+TECHNIQUE = re.compile(r"projection|quality|inspiration|exposure|penetration|rotation|positioning|burned-in|marker",
+                       re.I)
+TB_CONTEXT = re.compile(r"tubercul|\bTB\b|screening result", re.I)
+
+
+def tb_claim(sentence: str) -> str | None:
+    """Which TB result a sentence states, if it states one."""
+    if not TB_CONTEXT.search(sentence):
+        return None
+    if re.search(r"indeterminate", sentence, re.I):
+        return "indeterminate"
+    if re.search(r"\bno (radiographic )?features\b|not flagged|\bnegative\b", sentence, re.I):
+        return "negative"
+    if re.search(r"\bwere flagged\b|\bwas flagged\b|\bpositive\b|features that can be seen", sentence, re.I):
+        return "positive"
+    return None
+
+
+def tb_statement(call: str, zones: list[str] | None = None) -> str:
+    """The one sentence a draft uses for the TB result, word for word."""
+    where = f" in the {' and '.join(zones)}" if zones else ""
+    return {
+        "positive": f"Radiographic features that can be seen in pulmonary tuberculosis were flagged by the screening "
+                    f"model{where}; microbiological confirmation is required.",
+        "indeterminate": f"The TB screening result is indeterminate{where}: the score is close to the alert level and "
+                         "the film needs radiologist review.",
+        "negative": "No radiographic features of TB were flagged by the screening model.",
+    }.get(call, "No TB screening result is available for this study.")
+
+
+def unsupported_statements(text: str, verified_concepts: set[str], assessed: set[str] | None = None,
+                           tb_call: str | None = None) -> list[dict]:
     """Sentences the verified findings do not support:
-    - asserting a finding the engine did not verify (negated mentions are allowed), or
-    - claiming the lungs/study are normal when a TB finding WAS verified (a contradiction)."""
+    - stating a TB result other than the screening result (`tb_call`), for example "indeterminate" when it is
+      positive;
+    - claiming the lungs/study are normal when a TB finding WAS verified (a contradiction);
+    - with `assessed` (the concepts some model actually checked): an absence or "normal" claim about anything no
+      model assessed - "no pleural effusion", "the heart size is normal" - since saying it would reassure without
+      evidence;
+    - asserting a finding the engine did not verify.
+    Without `assessed`, negated mentions are allowed (the earlier rule, kept for old callers)."""
     flags = []
     tb_verified = "tuberculosis" in verified_concepts
     for sent in re.split(r"(?<=[.!?])\s+|\n+", text):
         s = sent.strip()
         if not s:
             continue
+        claim = tb_claim(s)
+        if tb_call and claim and claim != tb_call:
+            flags.append({"sentence": s[:240], "concept": f"contradicts the TB screening result ({tb_call})"})
+            continue
+        if claim:
+            continue  # the TB sentence itself, consistent with the result
         if tb_verified and NORMAL_CLAIM.search(s):
             flags.append({"sentence": s[:240], "concept": "contradicts verified TB finding"})
+            continue
+        if assessed is not None and not TECHNIQUE.search(s) and (NEGATION.search(s) or REASSURANCE.search(s)):
+            mentioned = [c for c, pat in CONCEPTS.items() if re.search(pat, s, re.I)]
+            missing = [c for c in mentioned if c not in assessed]
+            if missing:
+                flags.append({"sentence": s[:240], "concept": f"{missing[0]}: not assessed by any model"})
+            elif not mentioned and REASSURANCE.search(s):
+                flags.append({"sentence": s[:240], "concept": "reassurance about anatomy no model assessed"})
             continue
         if NEGATION.search(s):
             continue
