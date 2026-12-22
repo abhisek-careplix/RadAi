@@ -134,6 +134,9 @@ REASSURANCE = re.compile(r"\bnormal\b|unremarkable|\bclear\b|\bintact\b|within n
 TECHNIQUE = re.compile(r"projection|quality|inspiration|exposure|penetration|rotation|positioning|burned-in|marker",
                        re.I)
 TB_CONTEXT = re.compile(r"tubercul|\bTB\b|screening result", re.I)
+# What the AI did or did not flag, not a claim about the patient: "No other findings were flagged by the screening model"
+FLAG_STATEMENT = re.compile(r"\b(no|none of the) (other |further )?(findings?|abnormalit\w*) (were|was) flagged\b", re.I)
+ANATOMY_NORMAL = re.compile(r"\bnormal\b|unremarkable|\bclear\b|\bintact\b|within normal limits", re.I)
 
 
 def tb_claim(sentence: str) -> str | None:
@@ -187,6 +190,8 @@ def unsupported_statements(text: str, verified_concepts: set[str], assessed: set
         if tb_verified and NORMAL_CLAIM.search(s):
             flags.append({"sentence": s[:240], "concept": "contradicts verified TB finding"})
             continue
+        if FLAG_STATEMENT.search(s) and not ANATOMY_NORMAL.search(s):
+            continue  # says only what the screening model flagged
         if assessed is not None and not TECHNIQUE.search(s) and (NEGATION.search(s) or REASSURANCE.search(s)):
             mentioned = [c for c, pat in CONCEPTS.items() if re.search(pat, s, re.I)]
             missing = [c for c in mentioned if c not in assessed]

@@ -145,3 +145,12 @@ def test_tb_statement_is_the_one_sentence():
         "Radiographic features that can be seen in pulmonary tuberculosis were flagged by the screening model in the right upper zone")
     for call in ("positive", "indeterminate", "negative"):
         assert decide.tb_claim(decide.tb_statement(call)) == call  # the check reads our own sentence correctly
+
+
+def test_saying_what_was_not_flagged_is_allowed():
+    ok = ("No other findings were flagged by the screening model and the radiologist reviews the whole film. "
+          "Radiographic features that can be seen in pulmonary tuberculosis were flagged by the screening model.")
+    assert decide.unsupported_statements(ok, {"tuberculosis"}, assessed={"tuberculosis"}, tb_call="positive") == []
+    bad = "No other findings were flagged and the lungs are otherwise clear."
+    flags = decide.unsupported_statements(bad, set(), assessed={"tuberculosis"}, tb_call="negative")
+    assert [f["concept"] for f in flags] == ["reassurance about anatomy no model assessed"]
