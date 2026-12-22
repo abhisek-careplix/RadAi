@@ -139,6 +139,19 @@ FLAG_STATEMENT = re.compile(r"\b(no|none of the) (other |further )?(findings?|ab
 ANATOMY_NORMAL = re.compile(r"\bnormal\b|unremarkable|\bclear\b|\bintact\b|within normal limits", re.I)
 
 
+# A clinical statement inside the image-quality notes ("clear lung fields"): the quality check judges how the image
+# was taken, not the patient, and it is not cleared to say anything about the lungs.
+CLINICAL_WORDS = re.compile(r"\b(clear|normal|unremarkable|opacit\w*|effusion|consolidat\w*|nodul\w*|cavit\w*|heart|"
+                            r"cardiac|mediastin\w*|lesion|mass|infiltrat\w*|abnormalit\w*|pathology)\b", re.I)
+
+
+def technique_notes(notes: str | None) -> str:
+    """The image-quality notes with any clinical clause left out: "Good inspiration, no significant rotation, clear
+    lung fields." -> "Good inspiration, no significant rotation"."""
+    clauses = [c.strip() for c in re.split(r"[;,.]\s*", notes or "") if c.strip()]
+    return ", ".join(c for c in clauses if not CLINICAL_WORDS.search(c))
+
+
 def tb_claim(sentence: str) -> str | None:
     """Which TB result a sentence states, if it states one."""
     if not TB_CONTEXT.search(sentence):

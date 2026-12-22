@@ -191,7 +191,7 @@ def analyze(im: Image.Image) -> tuple[dict, dict[str, Image.Image]]:
     verified = {
         "image": {"projection": (second or {}).get("projection", "not checked"),
                   "quality": (second or {}).get("image_quality", "not checked"),
-                  "quality_notes": (second or {}).get("quality_notes", ""),
+                  "quality_notes": decide.technique_notes((second or {}).get("quality_notes", "")),
                   "quality_source": "image quality check (advisory)" if second else "none"},
         "tb_screening": {"result": tb_call["call"], "statement": decide.tb_statement(tb_call["call"], zones),
                          "validated_for_clinical_use": bool(tb_primary and tb_primary["validated"]),

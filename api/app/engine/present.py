@@ -149,7 +149,10 @@ def _cxr(result: dict, tri: dict, internal: bool) -> tuple[str, list[str]]:
                 n = re.search(r"(\d+)/100", d.get("detail", ""))
                 reasons.append(f"Second AI read: TB likely{f' ({n[1]}/100)' if n else ''}")
     if q.get("status") == "limited":
-        reasons.append(f"Image quality limited{': ' + q['reason'] if q.get('reason') else ''}")
+        from .decide import technique_notes
+
+        notes = technique_notes(q.get("reason"))
+        reasons.append(f"Image quality limited{': ' + notes if notes else ''}")
     hot = [f for f in result.get("findings") or []
            if f.get("flag") and f.get("urgency") in ("urgent", "critical") and (internal or f.get("validated"))]
     reasons += [f"{finding_name(f['name'])} ({f['urgency']})" for f in hot]
@@ -249,6 +252,10 @@ def public(result: dict | None) -> dict | None:
         cleared = tb_cleared(tb)
         q = result.get("quality") or {}
         out["quality"] = {k: q[k] for k in ("status", "reason", "projection", "image_quality") if k in q}
+        if out["quality"].get("status") in ("ok", "limited") and out["quality"].get("reason"):
+            from .decide import technique_notes  # the quality check's notes, without any clinical clause
+
+            out["quality"]["reason"] = technique_notes(out["quality"]["reason"])
         out["tb"] = ({k: tb[k] for k in ("call", "score", "threshold", "band", "flag") if k in tb}
                      | {"product": TB_PRODUCT}) if cleared else None
         from_tb = bool(cleared and str(result.get("heatmap_source") or "").startswith(str(tb.get("name") or "~")))

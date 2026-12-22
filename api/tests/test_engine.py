@@ -154,3 +154,12 @@ def test_saying_what_was_not_flagged_is_allowed():
     bad = "No other findings were flagged and the lungs are otherwise clear."
     flags = decide.unsupported_statements(bad, set(), assessed={"tuberculosis"}, tb_call="negative")
     assert [f["concept"] for f in flags] == ["reassurance about anatomy no model assessed"]
+
+
+def test_quality_notes_keep_technique_only():
+    assert decide.technique_notes("Good inspiration, no significant rotation, clear lung fields.") == \
+        "Good inspiration, no significant rotation"
+    assert decide.technique_notes("Burned-in text present; lower costophrenic angles slightly cropped") == \
+        "Burned-in text present, lower costophrenic angles slightly cropped"
+    assert decide.technique_notes("Heart size normal; mild rotation") == "mild rotation"
+    assert decide.technique_notes("") == ""
